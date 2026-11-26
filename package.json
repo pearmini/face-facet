@@ -30,6 +30,7 @@
     "d3-contour": "^4.0.2",
     "d3-random": "^3.0.1",
     "earcut": "^3.0.0",
+    "polygon-clipping": "^0.15.7",
     "topojson-client": "^3.1.0",
     "topojson-server": "^3.0.1"
   },

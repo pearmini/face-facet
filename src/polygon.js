@@ -1,3 +1,23 @@
+import polygonClipping from "polygon-clipping";
+
+// Area two polygons share. The masks behind them are disjoint, so anything here is something
+// simplification introduced by pulling their shared border to two different places.
+export function overlapArea(points, placed) {
+  let total = 0;
+  for (const other of placed) {
+    let intersection;
+    try {
+      intersection = polygonClipping.intersection([points], [other]);
+    } catch {
+      // The library throws on some degenerate rings. Treat those as touching, so the caller
+      // keeps adding points rather than accepting a shape it could not measure.
+      return Infinity;
+    }
+    for (const polygon of intersection) total += polygonArea(polygon[0]);
+  }
+  return total;
+}
+
 export function polygonArea(points) {
   let sum = 0;
   for (let i = 0, n = points.length; i < n; i++) {

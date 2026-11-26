@@ -6,10 +6,10 @@ import {faceShapes} from "./shapes.js";
 export async function facet(
   image,
   {
-    accuracy = 0.22,
-    budget = 6,
+    floor = 3,
+    ceiling = 24,
+    tolerance = 0.005,
     inset = 0,
-    sample = 3,
   } = {},
 ) {
   const width = image.naturalWidth ?? image.width;
@@ -23,10 +23,10 @@ export async function facet(
   const {shapes, contours} = faceShapes(regions, {
     width,
     height,
-    accuracy,
-    budget,
+    floor,
+    ceiling,
+    tolerance,
     inset,
-    sample,
   });
   return {width, height, shapes, contours, segmentation, landmarks};
 }

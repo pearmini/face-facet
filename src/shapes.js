@@ -1,11 +1,7 @@
 import {fitEllipse} from "./ellipse.js";
 import {grow, maskToContours} from "./contour.js";
-import {bestSplit, fitPrimitive, maskPoints, shrinkToClear} from "./primitives.js";
-
-// Regions are drawn from the outside in, so the features land on top of what surrounds them.
-// A hat covers hair rather than the other way round. Earlier shapes also win the room they
-// stand on, since a later one gives way when the two would collide.
-const PAINT_ORDER = ["cloth", "neck", "hair", "hat"];
+import {overlapArea, polygonArea} from "./polygon.js";
+import {simplifyTo} from "./simplify.js";
 
 function openRing(ring) {
   const [fx, fy] = ring[0];
@@ -13,71 +9,65 @@ function openRing(ring) {
   return fx === lx && fy === ly ? ring.slice(0, -1) : ring;
 }
 
+// The mask comes back at the model's own resolution, so its contours are lifted into image
+// space before anything is fitted to them: a rotated ellipse cannot be scaled after the fact.
 function contoursInImageSpace(mask, width, height, inset = 0) {
   const sx = width / mask.width;
   const sy = height / mask.height;
   return maskToContours(grow(mask, -inset)).map((ring) => openRing(ring).map(([x, y]) => [x * sx, y * sy]));
 }
 
-function paintRank(name) {
-  const i = PAINT_ORDER.indexOf(name);
-  return i < 0 ? PAINT_ORDER.length : i;
+// A feature as a polygon, so the regions can be measured against it.
+function featureOutline(shape) {
+  if (shape.type === "polygon") return shape.points;
+  const steps = 24;
+  const rx = shape.type === "circle" ? shape.radius : shape.rx;
+  const ry = shape.type === "circle" ? shape.radius : shape.ry;
+  const rotate = shape.rotate ?? 0;
+  const cos = Math.cos(rotate);
+  const sin = Math.sin(rotate);
+  return Array.from({length: steps}, (_, i) => {
+    const a = (2 * Math.PI * i) / steps;
+    const x = rx * Math.cos(a);
+    const y = ry * Math.sin(a);
+    return [shape.cx + x * cos - y * sin, shape.cy + x * sin + y * cos];
+  });
 }
 
-// Covers a region with as few primitives as it can. It starts with one shape over the whole
-// region and then, repeatedly, takes whichever piece is the poorest likeness and splits just
-// that one in two — so the count climbs one at a time and stops as soon as every piece is good
-// enough. A neck settles at one triangle, a hat at a body and a point, a sprawl of hair at
-// several. Splitting a piece is kept only if both halves beat it, which is what stops a region
-// being carved up for nothing.
-function cover(points, weight, {accuracy, budget}) {
-  const region = points.length * weight;
-  const pieces = [{points, fit: fitPrimitive(points, weight), stuck: false}];
-  const total = () => pieces.reduce((sum, piece) => sum + piece.fit.error, 0);
-
-  while (pieces.length < budget && total() > region * accuracy) {
-    let worst = -1;
-    let error = 0;
-    for (let i = 0; i < pieces.length; i++) {
-      if (!pieces[i].stuck && pieces[i].fit.error > error) {
-        error = pieces[i].fit.error;
-        worst = i;
-      }
-    }
-    if (worst < 0) break;
-    const halves = bestSplit(pieces[worst].points, weight);
-    if (!halves) {
-      pieces[worst].stuck = true;
-      continue;
-    }
-    const split = halves.map((half) => ({points: half, fit: fitPrimitive(half, weight), stuck: false}));
-    // Keep the split only where the two together are a closer likeness than the one they replace.
-    if (split[0].fit.error + split[1].fit.error >= pieces[worst].fit.error) {
-      pieces[worst].stuck = true;
-      continue;
-    }
-    pieces.splice(worst, 1, ...split);
+// The fewest points this ring can be drawn with while still keeping off everything already
+// placed.
+//
+// The masks behind these regions are disjoint, so an overlap is only ever something
+// simplification introduced, and every point added moves the outline back towards a boundary
+// that cannot overlap. The count therefore starts at a triangle and climbs until the shape
+// fits, which spends points only where a conflict actually demands them.
+function fewestPoints(ring, placed, {floor, ceiling, tolerance}) {
+  let fallback = null;
+  for (let count = floor; count <= ceiling; count++) {
+    const candidate = simplifyTo(ring, count);
+    if (candidate.length < 3) continue;
+    // Douglas-Peucker drops points in jumps, so asking for one more often returns the same
+    // ring; there is nothing to retest when it does.
+    if (fallback && candidate.length === fallback.length) continue;
+    fallback = candidate;
+    if (overlapArea(candidate, placed) <= polygonArea(candidate) * tolerance) return candidate;
   }
-  return pieces.map((piece) => piece.fit);
+  return fallback;
 }
 
-// accuracy is how much of a region a single primitive may disagree with — missing it or
-// spilling past it — before the region is split and covered by more than one. Lower values buy
-// a closer likeness with more shapes. budget caps how many any one region may use.
+// floor and ceiling bound how few and how many points a region may be drawn with. tolerance is
+// the share of its own area a region may overlap before that counts as a collision.
 //
-// inset pulls every region edge in by that many mask pixels before it is measured.
-//
-// sample is the pixel stride the masks are read at; larger is coarser and quicker.
-export function faceShapes(
-  regions,
-  {width, height, accuracy = 0.22, budget = 6, inset = 0, sample = 3} = {},
-) {
+// inset pulls every region edge in by that many mask pixels before it is traced.
+export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, tolerance = 0.005, inset = 0} = {}) {
   const features = [];
-  const shapes = [];
+  const outlines = [];
   const contours = [];
-  // Everything already down, which later shapes have to keep off.
+  // Everything already down, which each new shape has to keep clear of.
   const placed = [];
 
+  // The features go first: they are the smallest and they carry the likeness, so they keep
+  // their shape and the regions around them give way.
   for (const [name, region] of Object.entries(regions)) {
     switch (region.type) {
       case "circle": {
@@ -107,35 +97,40 @@ export function faceShapes(
       }
     }
   }
+  for (const shape of features) placed.push(featureOutline(shape));
 
-  // The features claim their ground first, so the regions around them give way.
-  for (const shape of features) {
-    if (shape.type === "polygon") placed.push(shape.points);
-  }
-
-  const contourRegions = Object.entries(regions)
-    .filter(([, region]) => region.type === "contour")
-    .sort((a, b) => paintRank(a[0]) - paintRank(b[0]));
-
-  for (const [name, region] of contourRegions) {
-    for (const ring of contoursInImageSpace(region.mask, width, height)) {
+  const parts = [];
+  for (const [name, region] of Object.entries(regions)) {
+    if (region.type !== "contour") continue;
+    const traced = contoursInImageSpace(region.mask, width, height);
+    for (const ring of traced) {
       if (ring.length >= 3) contours.push({type: "polygon", region: name, points: ring});
     }
-    const {points, weight} = maskPoints(inset ? grow(region.mask, -inset) : region.mask, width, height, sample);
-    if (points.length < 8) continue;
-    for (const part of cover(points, weight, {accuracy, budget})) {
-      const clear = shrinkToClear(part.points, placed);
-      if (!clear) continue;
-      placed.push(clear);
-      shapes.push({type: "polygon", shape: part.type, region: name, feature: false, points: clear});
+    const rings = inset ? contoursInImageSpace(region.mask, width, height, inset) : traced;
+    for (const ring of rings) {
+      if (ring.length >= 3) parts.push({name, ring, area: polygonArea(ring)});
     }
   }
 
-  // shapes are the drawable geometry, contours the boundaries marching squares traced, kept so
-  // the primitives can be seen against what they stand for.
+  // Smallest first. Whoever goes first keeps the simplest shape and everyone after pays for it,
+  // so the small regions are the ones to protect: fifteen points on a collar reads as fussy,
+  // while the same fifteen are lost on a head of hair. It also leaves the largest region last,
+  // with the most room to hide whatever error has accumulated by then.
+  parts.sort((a, b) => a.area - b.area);
+
+  for (const part of parts) {
+    const polygon = fewestPoints(part.ring, placed, {floor, ceiling, tolerance});
+    if (!polygon || polygon.length < 3) continue;
+    placed.push(polygon);
+    outlines.push({type: "polygon", region: part.name, feature: false, points: polygon});
+  }
+
+  // Painted largest first, so the small shapes sit on top of the big ones behind them.
+  outlines.reverse();
+
   const landmarkFeatures = features.filter((shape) => shape.type !== "ellipse");
   return {
-    shapes: [...shapes, ...features],
+    shapes: [...outlines, ...features],
     contours: [...contours, ...landmarkFeatures],
   };
 }
