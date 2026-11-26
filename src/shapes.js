@@ -210,6 +210,9 @@ export function faceShapes(
   // through slides inward until the shapes clear. Done before the shapes are cut up, so the
   // triangles are cut from outlines that already fit together.
   const span = Math.min(width, height);
+  // Kept so the dev page can show where each shape stood before it gave way, which is the only
+  // way to tell a shape that was placed badly from one the separation pass pushed out of place.
+  const placements = outlines.map((outline) => ({...outline, points: outline.points.map((p) => [...p])}));
   const separated = separate(
     outlines.map((outline) => outline.points),
     {fixed: placed.slice(0, features.length), gap: seam * span, floor: keep},
@@ -231,10 +234,12 @@ export function faceShapes(
 
   // Painted largest first, so the small shapes sit on top of the big ones behind them.
   outlines.reverse();
+  placements.reverse();
 
   const landmarkFeatures = features.filter((shape) => shape.type !== "ellipse");
   return {
     lobes: [...lobes],
+    placements: [...placements, ...features],
     triangles: [...triangles, ...features],
     shapes: [...outlines, ...features],
     contours: [...contours, ...landmarkFeatures],

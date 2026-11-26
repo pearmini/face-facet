@@ -3,19 +3,25 @@ import {facet} from "../../src/index.js";
 import {renderShapes, renderSegmentation, loadImage, compare} from "../render.js";
 
 function facetCase(file, options) {
-  return async () => {
+  const run = async () => {
     const image = await loadImage(`./images/${file}`);
-    const {width, height, shapes, lobes, triangles, contours, segmentation} = await facet(image, options);
+    const {width, height, shapes, lobes, placements, triangles, contours, segmentation} = await facet(image, options);
     const trace = {width, height, random: randomLcg(42), filled: false};
     return compare([
       image,
       renderSegmentation(segmentation),
       renderShapes(contours, {...trace, strokeWidth: 4}),
       renderShapes(lobes, {...trace, strokeWidth: 4}),
+      // Where each shape stood before it gave way to its neighbours, beside where it ended up.
+      renderShapes(placements, {...trace, strokeWidth: 4}),
       renderShapes(shapes, trace),
       renderShapes(triangles, {width, height, random: randomLcg(42)}),
     ]);
   };
+  // Named so a script driving the page can load the same photo the case does.
+  run.file = file;
+  run.options = options;
+  return run;
 }
 
 export const portraitMan = facetCase("portrait.jpg");

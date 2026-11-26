@@ -8,7 +8,7 @@ const MIN_OVERLAP = 1;
 // neighbouring edges that run nearly parallel to the one being moved meet almost nowhere, and
 // their intersection shoots off across the image; past this the corner is simply slid along
 // instead.
-const MAX_REACH = 6;
+const MAX_REACH = 1.6;
 
 // A move shorter than this changes nothing anyone can see, and counting it as progress keeps
 // the loop running over collisions it is not actually fixing.
@@ -147,6 +147,18 @@ function closest(points, other) {
   return best;
 }
 
+// How two shapes stand to one another, as a single number that rises as they come apart:
+// negative while they cross, and the room between them once they do not.
+function clearance(a, b) {
+  let overlap = 0;
+  for (const piece of intersect(a, b)) {
+    const area = polygonArea(piece[0]);
+    if (area > MIN_OVERLAP) overlap += area;
+  }
+  if (overlap > 0) return -overlap;
+  return closest(a, b)?.distance ?? Infinity;
+}
+
 // Pulls outlines apart by insetting the edge that stands closest to the next shape along.
 //
 // Simplification is what puts them on top of each other: two regions share a border in the mask,
@@ -181,8 +193,19 @@ export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor 
   // move outright leaves the overlap exactly as it was, and the same move is refused again on
   // every later pass. Taking what it can afford leaves the shapes closer than asked but no
   // longer on top of each other, and the next pass picks up what is left.
-  const commit = (i, edge, distance) => {
+  // What each edge has already given up. An edge that keeps buying a little clearance without
+  // ever reaching the gap passes the test below on every pass and retreats again, and the
+  // retreats add up: a head of hair in profile pulled a corner back six times the seam that
+  // way, one pass at a time. No edge ever needs to retreat further than the depth it was
+  // overlapping plus the gap, so that is all it gets.
+  const spent = shapes.map((points) => new Array(points.length).fill(0));
+
+  const commit = (i, edge, distance, other, allowance) => {
+    const room = allowance - spent[i][edge];
+    if (room <= MIN_MOVE) return false;
+    distance = Math.min(distance, room);
     if (!(distance > MIN_MOVE)) return false;
+    const was = clearance(shapes[i], other);
     let best = null;
     let low = 0;
     let high = distance;
@@ -198,7 +221,16 @@ export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor 
       }
     }
     if (!best || low <= MIN_MOVE) return false;
+    // An edge is moved along its own normal, which is not always the direction the neighbour
+    // lies in: on a corner-to-corner approach the shape can give up a slab of itself and end
+    // up no further away than it started. The pair is then just as close on the next pass, the
+    // same move is asked for again, and the shape grinds down to its area floor without ever
+    // getting free — both lobes of hair in a test portrait came out at exactly the floor,
+    // having lost more than half of themselves to a seam a twentieth of their width. So the
+    // move has to show that it bought something, or it is given back.
+    if (clearance(best, other) <= was + MIN_MOVE) return false;
     shapes[i] = best;
+    spent[i][edge] += low;
     return true;
   };
 
@@ -233,8 +265,12 @@ export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor 
           theirs = b && {edge: b.edge, distance: want};
         }
         crowded = true;
-        if (mine) moved = commit(i, mine.edge, mine.distance) || moved;
-        if (theirs) moved = commit(other.index, theirs.edge, theirs.distance) || moved;
+        // An edge's whole allowance is the deepest it was ever buried plus the gap it has to
+        // open, so an edge that started clear of everything may only ever give up the gap.
+        if (mine) moved = commit(i, mine.edge, mine.distance, other.points, mine.distance + gap) || moved;
+        if (theirs) {
+          moved = commit(other.index, theirs.edge, theirs.distance, shapes[i], theirs.distance + gap) || moved;
+        }
       }
     }
     // Nothing left to pull apart, or nothing left that can be pulled apart without costing more
