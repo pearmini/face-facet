@@ -1,25 +1,12 @@
 import {fitEllipse} from "./ellipse.js";
 import {grow, maskToContours} from "./contour.js";
-import {compactness, overlapArea, polygonArea, shrink} from "./polygon.js";
-import {simplifyTo} from "./simplify.js";
+import {compactness, polygonArea, shrink} from "./polygon.js";
+import {simplifyTogether} from "./topology.js";
 import {triangulate, mergeTriangles} from "./triangulate.js";
 
-// Regions are placed from the middle of the face outwards, and each one has to stay clear of
-// everything placed before it. The features go first because they are small, so clipping costs
-// them proportionally the most, and because they carry the likeness. A hat covers hair rather
-// than the other way round, so hair is the one that yields.
-const PLACEMENT_ORDER = [
-  "leftIris",
-  "rightIris",
-  "nose",
-  "mouth",
-  "leftEar",
-  "rightEar",
-  "hat",
-  "hair",
-  "neck",
-  "cloth",
-];
+// Regions are drawn from the outside in, so the features land on top of what surrounds them.
+// A hat covers hair rather than the other way round.
+const PAINT_ORDER = ["cloth", "neck", "hair", "hat"];
 
 // Drops the repeated closing vertex of a contour ring.
 function openRing(ring) {
@@ -36,62 +23,57 @@ function contoursInImageSpace(mask, width, height, inset = 0) {
   return maskToContours(grow(mask, -inset)).map((ring) => openRing(ring).map(([x, y]) => [x * sx, y * sy]));
 }
 
-// A feature as a polygon, so it can be measured against the regions that come after it.
-function featureOutline(shape) {
-  if (shape.type === "polygon") return shape.points;
-  const steps = 24;
-  const rx = shape.type === "circle" ? shape.radius : shape.rx;
-  const ry = shape.type === "circle" ? shape.radius : shape.ry;
-  const rotate = shape.rotate ?? 0;
+// The area a feature claims, grown by the clearance, as an ellipse.
+function featureZone(shape, clearance) {
+  if (shape.type === "circle") {
+    const r = shape.radius + clearance;
+    return {cx: shape.cx, cy: shape.cy, rx: r, ry: r, rotate: 0};
+  }
+  if (shape.type === "ellipse") {
+    return {cx: shape.cx, cy: shape.cy, rx: shape.rx + clearance, ry: shape.ry + clearance, rotate: shape.rotate};
+  }
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of shape.points) {
+    cx += x;
+    cy += y;
+  }
+  cx /= shape.points.length;
+  cy /= shape.points.length;
+  let r = 0;
+  for (const [x, y] of shape.points) r = Math.max(r, Math.hypot(x - cx, y - cy));
+  return {cx, cy, rx: r + clearance, ry: r + clearance, rotate: 0};
+}
+
+// Slides a point out to the rim of a zone it has strayed into, leaving it where it is otherwise.
+function pushOut([x, y], {cx, cy, rx, ry, rotate}) {
   const cos = Math.cos(rotate);
   const sin = Math.sin(rotate);
-  return Array.from({length: steps}, (_, i) => {
-    const a = (2 * Math.PI * i) / steps;
-    const x = rx * Math.cos(a);
-    const y = ry * Math.sin(a);
-    return [shape.cx + x * cos - y * sin, shape.cy + x * sin + y * cos];
-  });
+  const dx = x - cx;
+  const dy = y - cy;
+  const lx = dx * cos + dy * sin;
+  const ly = -dx * sin + dy * cos;
+  const t = Math.hypot(lx / rx, ly / ry);
+  if (t >= 1) return [x, y];
+  if (!t) return [cx + rx * cos, cy + rx * sin];
+  const px = lx / t;
+  const py = ly / t;
+  return [cx + px * cos - py * sin, cy + px * sin + py * cos];
 }
 
-function orderedRegions(regions) {
-  const entries = Object.entries(regions);
-  const rank = (name) => {
-    const i = PLACEMENT_ORDER.indexOf(name);
-    return i < 0 ? PLACEMENT_ORDER.length : i;
-  };
-  return entries.sort((a, b) => rank(a[0]) - rank(b[0]));
+function paintRank(name) {
+  const i = PAINT_ORDER.indexOf(name);
+  return i < 0 ? PAINT_ORDER.length : i;
 }
 
-// The simplest outline for this ring that keeps clear of what is already placed.
+// tolerance is how far an outline may stray from the boundary it was traced from, as a
+// fraction of the smaller side of the image. The regions are simplified against one shared
+// topology, so a border between two of them is simplified once and belongs to both.
 //
-// The masks behind these regions are disjoint, so any overlap is something simplification
-// introduced and more vertices will always remove it. Vertices are spent first because they
-// cost nothing but detail; only once the budget runs out does the region give up area.
-function placeRing(ring, placed, {detail, tolerance, detailSteps, detailStep, inset, insetStep}) {
-  let best = null;
-  let budget = detail;
-  let pulled = 0;
-
-  for (let attempt = 0; attempt <= detailSteps; attempt++) {
-    const candidate = simplifyTo(pulled ? shrink(ring, pulled) : ring, budget);
-    if (candidate.length < 3) break;
-    const over = overlapArea(candidate, placed);
-    if (best === null || over < best.over) best = {points: candidate, over};
-    if (over <= polygonArea(candidate) * tolerance) return candidate;
-    if (attempt < detailSteps / 2) budget += detailStep;
-    else pulled += insetStep;
-  }
-
-  return best?.points ?? simplifyTo(ring, detail);
-}
-
-// detail is the vertex budget each region starts from, raised step by step while a region still
-// overlaps its neighbours, then traded for inset once the budget stops helping. tolerance is the
-// share of its own area a region may overlap before it is considered placed.
+// inset moves every region edge inwards by that many mask pixels before anything is traced.
+// Shared borders no longer need it to stay apart, so it is only there to open the regions up.
 //
-// inset moves every region edge inwards by that many mask pixels before anything is traced,
-// which buys separation everywhere at the cost of area; placement handles conflicts on its own,
-// so this is only a head start.
+// clearance keeps the regions off the features, as a fraction of the smaller side of the image.
 //
 // minArea drops facets below that fraction of their part, clearing the slivers that
 // near-collinear vertices leave behind; around 0.01 catches them. minCompactness drops long
@@ -104,13 +86,10 @@ export function faceShapes(
     height,
     random,
     mergeRate = 0,
-    detail = 7,
+    tolerance = 0.02,
     gap = 0,
     inset = 0,
-    tolerance = 0.01,
-    detailSteps = 8,
-    detailStep = 2,
-    insetStep = 0.02,
+    clearance = 0.03,
     minArea = 0,
     minCompactness = 0,
   } = {},
@@ -119,21 +98,16 @@ export function faceShapes(
   const facets = [];
   const outlines = [];
   const contours = [];
-  // Every outline accepted so far, which each new region has to stay clear of.
-  const placed = [];
 
-  for (const [name, region] of orderedRegions(regions)) {
+  // The features first, so the regions can be held clear of them.
+  for (const [name, region] of Object.entries(regions)) {
     switch (region.type) {
       case "circle": {
-        const shape = {type: "circle", region: name, feature: true, cx: region.cx, cy: region.cy, radius: region.radius};
-        features.push(shape);
-        placed.push(featureOutline(shape));
+        features.push({type: "circle", region: name, feature: true, cx: region.cx, cy: region.cy, radius: region.radius});
         break;
       }
       case "triangle": {
-        const shape = {type: "polygon", region: name, feature: true, points: region.points};
-        features.push(shape);
-        placed.push(featureOutline(shape));
+        features.push({type: "polygon", region: name, feature: true, points: region.points});
         break;
       }
       case "ellipse": {
@@ -141,7 +115,7 @@ export function faceShapes(
         if (!ring || ring.length < 3) break;
         contours.push({type: "polygon", region: name, points: ring});
         const ellipse = fitEllipse(ring);
-        const shape = {
+        features.push({
           type: "ellipse",
           region: name,
           feature: true,
@@ -150,45 +124,50 @@ export function faceShapes(
           rx: ellipse.rx * 0.8,
           ry: ellipse.ry * 0.8,
           rotate: ellipse.rotate,
-        };
-        features.push(shape);
-        placed.push(featureOutline(shape));
-        break;
-      }
-      case "contour": {
-        // Traced without the inset, so these are the boundaries the segmenter actually drew:
-        // one label per pixel, meeting their neighbours exactly rather than growing across them.
-        const traced = contoursInImageSpace(region.mask, width, height);
-        for (const ring of traced) {
-          if (ring.length >= 3) contours.push({type: "polygon", region: name, points: ring});
-        }
-        // Each disjoint part of the region is placed and faceted on its own.
-        const pulled = inset ? contoursInImageSpace(region.mask, width, height, inset) : traced;
-        for (const ring of pulled) {
-          if (ring.length < 3) continue;
-          const polygon = placeRing(ring, placed, {detail, tolerance, detailSteps, detailStep, insetStep});
-          if (polygon.length < 3) continue;
-          placed.push(polygon);
-          outlines.push({type: "polygon", region: name, points: polygon});
-          const triangles = triangulate(polygon);
-          if (!triangles.length) continue;
-          const areaFloor = polygonArea(polygon) * minArea;
-          for (const poly of mergeTriangles(triangles, {random, rate: mergeRate})) {
-            const points = poly.map((vi) => polygon[vi]);
-            if (minArea && polygonArea(points) < areaFloor) continue;
-            if (minCompactness && compactness(points) < minCompactness) continue;
-            facets.push({type: "polygon", region: name, feature: false, points: shrink(points, gap)});
-          }
-        }
+        });
         break;
       }
     }
   }
 
+  // Every region traced at once, since they are simplified against one another.
+  const traced = {};
+  const pulled = {};
+  for (const [name, region] of Object.entries(regions)) {
+    if (region.type !== "contour") continue;
+    const rings = contoursInImageSpace(region.mask, width, height);
+    traced[name] = rings;
+    for (const ring of rings) {
+      if (ring.length >= 3) contours.push({type: "polygon", region: name, points: ring});
+    }
+    pulled[name] = inset ? contoursInImageSpace(region.mask, width, height, inset) : rings;
+  }
+
+  const zones = features.map((shape) => featureZone(shape, clearance * Math.min(width, height)));
+  const simplified = simplifyTogether(pulled, {
+    tolerance: tolerance * Math.min(width, height),
+    // Applied to the shared arcs, so a border held off a feature moves for both its regions.
+    adjust: zones.length ? (point) => zones.reduce(pushOut, point) : undefined,
+  });
+
+  for (const name of Object.keys(simplified).sort((a, b) => paintRank(a) - paintRank(b))) {
+    for (const polygon of simplified[name]) {
+      outlines.push({type: "polygon", region: name, points: polygon});
+      const triangles = triangulate(polygon);
+      if (!triangles.length) continue;
+      const areaFloor = polygonArea(polygon) * minArea;
+      for (const poly of mergeTriangles(triangles, {random, rate: mergeRate})) {
+        const points = poly.map((vi) => polygon[vi]);
+        if (minArea && polygonArea(points) < areaFloor) continue;
+        if (minCompactness && compactness(points) < minCompactness) continue;
+        facets.push({type: "polygon", region: name, feature: false, points: shrink(points, gap)});
+      }
+    }
+  }
+
   // shapes are the drawable geometry. The other two are the stages behind them: contours as
-  // marching squares traced them, and outlines once simplified and placed clear of their
-  // neighbours. An ear appears in contours as its traced ring and in outlines as the fitted
-  // ellipse.
+  // marching squares traced them, and outlines once simplified. An ear appears in contours as
+  // its traced ring and in outlines as the fitted ellipse.
   const landmarkFeatures = features.filter((shape) => shape.type !== "ellipse");
   return {
     shapes: [...facets, ...features],
