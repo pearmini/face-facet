@@ -18,6 +18,14 @@ export function overlapArea(points, placed) {
   return total;
 }
 
+// A region is carried as a list of rings: the outline first, then any holes punched in it —
+// hair wrapping round a face leaves one.
+export function ringsArea(rings) {
+  let area = polygonArea(rings[0]);
+  for (let i = 1; i < rings.length; i++) area -= polygonArea(rings[i]);
+  return Math.max(0, area);
+}
+
 export function polygonArea(points) {
   let sum = 0;
   for (let i = 0, n = points.length; i < n; i++) {

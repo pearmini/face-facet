@@ -1,6 +1,7 @@
 import {fitEllipse} from "./ellipse.js";
 import {grow, maskToContours} from "./contour.js";
-import {overlapArea, polygonArea} from "./polygon.js";
+import {decompose} from "./decompose.js";
+import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
 import {simplifyTo} from "./simplify.js";
 
 function openRing(ring) {
@@ -14,8 +15,14 @@ function openRing(ring) {
 function contoursInImageSpace(mask, width, height, inset = 0) {
   const sx = width / mask.width;
   const sy = height / mask.height;
-  return maskToContours(grow(mask, -inset)).map((ring) => openRing(ring).map(([x, y]) => [x * sx, y * sy]));
+  return maskToContours(grow(mask, -inset)).map((rings) =>
+    rings.map((ring) => openRing(ring).map(([x, y]) => [x * sx, y * sy])),
+  );
 }
+
+// Splitting works on a roughly traced outline rather than every step marching squares left:
+// a thousand points make a thousand triangles to grow back, and the lobes come out the same.
+const ROUGH_POINTS = 32;
 
 // A feature as a polygon, so the regions can be measured against it.
 function featureOutline(shape) {
@@ -55,11 +62,13 @@ function fewestPoints(ring, placed, {floor, ceiling, tolerance}) {
   return fallback;
 }
 
-// floor and ceiling bound how few and how many points a region may be drawn with. tolerance is
-// the share of its own area a region may overlap before that counts as a collision.
+// floor and ceiling bound how few and how many points a region may be drawn with. solidity is
+// how close to convex a lobe has to stay as a region is split into them: at 1 the lobes are
+// strictly convex and there are many, and lower leaves fewer and looser. tolerance is the share
+// of its own area a region may overlap before that counts as a collision.
 //
 // inset pulls every region edge in by that many mask pixels before it is traced.
-export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, tolerance = 0.005, inset = 0} = {}) {
+export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, solidity = 0.65, tolerance = 0.005, inset = 0} = {}) {
   const features = [];
   const outlines = [];
   const contours = [];
@@ -100,15 +109,24 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, tol
   for (const shape of features) placed.push(featureOutline(shape));
 
   const parts = [];
+  const lobes = [];
   for (const [name, region] of Object.entries(regions)) {
     if (region.type !== "contour") continue;
     const traced = contoursInImageSpace(region.mask, width, height);
-    for (const ring of traced) {
-      if (ring.length >= 3) contours.push({type: "polygon", region: name, points: ring});
+    for (const rings of traced) {
+      if (rings[0].length >= 3) contours.push({type: "polygon", region: name, points: rings[0]});
     }
-    const rings = inset ? contoursInImageSpace(region.mask, width, height, inset) : traced;
-    for (const ring of rings) {
-      if (ring.length >= 3) parts.push({name, ring, area: polygonArea(ring)});
+    const pulled = inset ? contoursInImageSpace(region.mask, width, height, inset) : traced;
+    for (const rings of pulled) {
+      const rough = rings.map((ring) => simplifyTo(ring, ROUGH_POINTS)).filter((ring) => ring.length >= 3);
+      if (!rough.length) continue;
+      // Each lobe stands on its own from here: a fall of hair is a plain shape even where the
+      // head of hair it came from is not, so a handful of points describes it properly.
+      for (const lobe of decompose(rough, {solidity})) {
+        if (lobe.length < 3) continue;
+        parts.push({name, ring: lobe, area: polygonArea(lobe)});
+        lobes.push({type: "polygon", region: name, points: lobe});
+      }
     }
   }
 
@@ -130,6 +148,7 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, tol
 
   const landmarkFeatures = features.filter((shape) => shape.type !== "ellipse");
   return {
+    lobes: [...lobes],
     shapes: [...outlines, ...features],
     contours: [...contours, ...landmarkFeatures],
   };

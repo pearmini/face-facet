@@ -115,7 +115,7 @@ export function renderSegmentation(segmentation) {
 }
 
 // Lays out the panels in a row, each scaled to the same display width.
-export function compare(nodes, {width = 215} = {}) {
+export function compare(nodes, {width = 160} = {}) {
   const row = create("div").style("display", "flex").style("gap", "12px").style("align-items", "flex-start");
   for (const node of nodes) {
     row.append(() => node).style("width", `${width}px`).style("height", "auto");
@@ -131,4 +131,40 @@ export function loadImage(src) {
     img.onerror = reject;
     img.src = src;
   });
+}
+
+// The panels with a table under them. Reading what a region actually split into beats guessing
+// at it from the picture.
+export function report(panels, rows, note) {
+  const box = create("div");
+  box.append(() => panels);
+  box
+    .append("div")
+    .style("font", "12px ui-monospace, monospace")
+    .style("color", "#888")
+    .style("margin", "6px 0 2px")
+    .text(note);
+  const table = box.append("table").style("font", "12px ui-monospace, monospace").style("border-collapse", "collapse");
+  const columns = Object.keys(rows[0] ?? {region: 1});
+  table
+    .append("tr")
+    .selectAll("th")
+    .data(columns)
+    .join("th")
+    .style("text-align", "left")
+    .style("padding", "1px 12px 1px 0")
+    .style("color", "#666")
+    .text((d) => d);
+  table
+    .selectAll("tr.row")
+    .data(rows)
+    .join("tr")
+    .attr("class", "row")
+    .selectAll("td")
+    .data((row) => columns.map((c) => ({v: row[c], c})))
+    .join("td")
+    .style("padding", "1px 12px 1px 0")
+    .style("color", (d) => (d.c === "region" ? "#bbb" : d.c === "thin" && d.v !== "-" ? "#e66" : "#888"))
+    .text((d) => d.v);
+  return box.node();
 }
