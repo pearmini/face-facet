@@ -21,6 +21,7 @@
   ],
   "scripts": {
     "dev": "vite",
+    "shoot": "node script/shoot.js",
     "prepublishOnly": "rm -rf dist && rollup -c"
   },
   "dependencies": {
@@ -41,6 +42,7 @@
     "d3-selection": "^3.0.1",
     "eslint": "^8.57.1",
     "eslint-config-prettier": "^9.1.2",
+    "playwright": "^1.65.1",
     "prettier": "^3.8.1",
     "rollup": "^4.60.1",
     "vite": "^6.4.1"
