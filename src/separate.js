@@ -1,0 +1,246 @@
+import polygonClipping from "polygon-clipping";
+import {polygonArea} from "./polygon.js";
+
+// Overlap smaller than this is a rounding artefact of the clipper, not a collision.
+const MIN_OVERLAP = 1;
+
+// How far a corner may travel, as a multiple of the distance its edge was asked to move. Two
+// neighbouring edges that run nearly parallel to the one being moved meet almost nowhere, and
+// their intersection shoots off across the image; past this the corner is simply slid along
+// instead.
+const MAX_REACH = 6;
+
+// A move shorter than this changes nothing anyone can see, and counting it as progress keeps
+// the loop running over collisions it is not actually fixing.
+const MIN_MOVE = 0.25;
+
+// Passes over every pair. Freeing a shape from one neighbour can press it into a third, so the
+// work is repeated; it settles in two or three on real portraits.
+const PASSES = 6;
+
+// Each edge as a point, a direction and the normal that aims into the shape.
+//
+// Which side is in comes from the winding, not from the centroid: a shape only has to be a
+// little concave for its centroid to fall on the wrong side of an edge, and then that edge is
+// pushed outward instead of in. One lobe here grew by a third that way, pass after pass, and
+// the neighbour it was supposed to be clearing never got free of it.
+function edges(points) {
+  let sum = 0;
+  for (let i = 0, n = points.length; i < n; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[(i + 1) % n];
+    sum += x0 * y1 - x1 * y0;
+  }
+  const turn = sum >= 0 ? 1 : -1;
+  return points.map((a, k) => {
+    const b = points[(k + 1) % points.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const length = Math.hypot(dx, dy) || 1;
+    return {a, dx, dy, nx: (-dy / length) * turn, ny: (dx / length) * turn};
+  });
+}
+
+function meet(p, q) {
+  const den = p.dx * q.dy - p.dy * q.dx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((q.a[0] - p.a[0]) * q.dy - (q.a[1] - p.a[1]) * q.dx) / den;
+  return [p.a[0] + p.dx * t, p.a[1] + p.dy * t];
+}
+
+// Slides one edge into the shape, leaving every other edge on the line it was already on. The
+// two corners at either end of it move to wherever their neighbouring edges now meet it, so the
+// shape keeps exactly the corners it had.
+function insetEdge(points, k, distance) {
+  const n = points.length;
+  const list = edges(points);
+  const moved = {...list[k], a: [list[k].a[0] + list[k].nx * distance, list[k].a[1] + list[k].ny * distance]};
+  const before = list[(k - 1 + n) % n];
+  const after = list[(k + 1) % n];
+
+  const slide = (p) => [p[0] + list[k].nx * distance, p[1] + list[k].ny * distance];
+  const reach = MAX_REACH * Math.abs(distance);
+  const corner = (line, fallback) => {
+    const point = meet(line, moved);
+    if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return slide(fallback);
+    return Math.hypot(point[0] - fallback[0], point[1] - fallback[1]) > reach ? slide(fallback) : point;
+  };
+
+  const out = points.map((p) => [...p]);
+  out[k] = corner(before, points[k]);
+  out[(k + 1) % n] = corner(after, points[(k + 1) % n]);
+  return out;
+}
+
+function intersect(a, b) {
+  try {
+    return polygonClipping.intersection([a], [b]);
+  } catch {
+    return [];
+  }
+}
+
+// The cheapest edge to move, and how far it would have to go.
+//
+// A wedge pressed into a shape has to be pushed out across one of its edges, and the edge it
+// came in through is the one it sits closest to: measured from any other, the same wedge lies
+// much deeper and that edge would have to travel much further to clear it. So the least
+// distance over all the edges names the edge as well as the move, and the shape gives up as
+// little of itself as the collision allows.
+//
+// Only an edge the whole wedge stands in front of will do. Sliding an edge inward sweeps the
+// band between where it was and where it lands, so it can only clear what lies in that band; a
+// shape bent round on itself has edges the wedge sits entirely behind, and those measure as the
+// shallowest of all while moving them does nothing at all. One lobe picked such an edge and
+// gave away ground on every pass without ever getting free.
+function shallowest(points, wedge) {
+  let best = null;
+  const list = edges(points);
+  for (let k = 0; k < list.length; k++) {
+    const {a, nx, ny} = list[k];
+    let near = Infinity;
+    let far = 0;
+    for (const [x, y] of wedge) {
+      const depth = (x - a[0]) * nx + (y - a[1]) * ny;
+      if (depth < near) near = depth;
+      if (depth > far) far = depth;
+    }
+    if (near < -MIN_MOVE) continue;
+    if (!best || far < best.depth) best = {edge: k, depth: far};
+  }
+  return best;
+}
+
+function pointToSegment(p, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length = dx * dx + dy * dy;
+  const t = length ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+// The edge standing nearest to another shape, and how much room is left between them.
+//
+// Two shapes that do not overlap can still be touching, and a seam that only opens where the
+// geometry collided leaves the rest of the picture looking welded together: a fall of hair
+// resting exactly against the nose never overlapped it, so nothing moved. Distance asks the
+// question overlap cannot.
+function closest(points, other) {
+  let best = null;
+  for (let k = 0; k < points.length; k++) {
+    const a = points[k];
+    const b = points[(k + 1) % points.length];
+    let distance = Infinity;
+    for (let j = 0; j < other.length; j++) {
+      const c = other[j];
+      const d = other[(j + 1) % other.length];
+      distance = Math.min(
+        distance,
+        pointToSegment(c, a, b),
+        pointToSegment(d, a, b),
+        pointToSegment(a, c, d),
+        pointToSegment(b, c, d),
+      );
+    }
+    if (!best || distance < best.distance) best = {edge: k, distance};
+  }
+  return best;
+}
+
+// Pulls outlines apart by insetting the edge that stands closest to the next shape along.
+//
+// Simplification is what puts them on top of each other: two regions share a border in the mask,
+// and reduced to a handful of corners each they pull that border to two different places. Adding
+// corners is the first answer and it runs out — a shape can escalate past its ceiling and still
+// never clear — so the overlap that survives is taken out of the geometry directly.
+//
+// Shapes in `fixed` do not move: the features are placed first and carry the likeness, so a
+// region meeting an eye gives way entirely. Two regions each give half, which is how the gaps
+// between triangles inside a single shape already open.
+//
+// `gap` is the clearance every shape keeps from every other, whether they were overlapping or
+// merely touching. `floor` is how much of its own area a shape must keep — a shape wedged
+// between two neighbours would otherwise be insetted away to nothing, and leaving one overlap in
+// place is better than losing the shape.
+export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor = 0.6} = {}) {
+  const shapes = polygons.map((points) => [...points]);
+  const original = shapes.map(polygonArea);
+
+  const valid = (points, i) => {
+    if (points.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return 0;
+    const area = polygonArea(points);
+    // An inset can only take area away. One that hands area back is a sign the move went the
+    // wrong way, and it is refused rather than allowed to undo the work of another pass.
+    return area > original[i] * floor && area <= original[i] ? area : 0;
+  };
+
+  // Moves an edge as far as it was asked to go, or as far as the shape can afford.
+  //
+  // A shape wedged hard against a neighbour — a neck with a third of it under a fall of hair —
+  // cannot clear the whole wedge and keep enough of itself to be worth drawing. Refusing the
+  // move outright leaves the overlap exactly as it was, and the same move is refused again on
+  // every later pass. Taking what it can afford leaves the shapes closer than asked but no
+  // longer on top of each other, and the next pass picks up what is left.
+  const commit = (i, edge, distance) => {
+    if (!(distance > MIN_MOVE)) return false;
+    let best = null;
+    let low = 0;
+    let high = distance;
+    for (let step = 0; step < 10; step++) {
+      const mid = step === 0 ? high : (low + high) / 2;
+      const next = insetEdge(shapes[i], edge, mid);
+      if (valid(next, i)) {
+        best = next;
+        low = mid;
+        if (step === 0) break;
+      } else {
+        high = mid;
+      }
+    }
+    if (!best || low <= MIN_MOVE) return false;
+    shapes[i] = best;
+    return true;
+  };
+
+  for (let pass = 0; pass < passes; pass++) {
+    let moved = false;
+    let crowded = false;
+    for (let i = 0; i < shapes.length; i++) {
+      const others = shapes.map((points, index) => ({points, movable: true, index})).filter((o) => o.index !== i);
+      for (const other of [...others, ...fixed.map((points) => ({points, movable: false, index: -1}))]) {
+        const pieces = intersect(shapes[i], other.points);
+        let wedge = [];
+        for (const piece of pieces) if (polygonArea(piece[0]) > MIN_OVERLAP) wedge = wedge.concat(piece[0]);
+
+        // Two shapes crossing are pushed apart by the depth the wedge reaches plus the gap; two
+        // shapes merely standing too close, by whatever is missing from the gap. Both sides
+        // giving half leaves the seam centred on the border they disagreed about, and a feature
+        // never gives any, so the region beside it retreats the whole way.
+        const share = other.movable ? 0.5 : 1;
+        let mine = null;
+        let theirs = null;
+        if (wedge.length) {
+          const a = shallowest(shapes[i], wedge);
+          const b = other.movable ? shallowest(other.points, wedge) : null;
+          mine = a && {edge: a.edge, distance: (a.depth + gap) * share};
+          theirs = b && {edge: b.edge, distance: (b.depth + gap) * share};
+        } else {
+          const a = closest(shapes[i], other.points);
+          if (!a || a.distance >= gap) continue;
+          const want = (gap - a.distance) * share;
+          mine = {edge: a.edge, distance: want};
+          const b = other.movable ? closest(other.points, shapes[i]) : null;
+          theirs = b && {edge: b.edge, distance: want};
+        }
+        crowded = true;
+        if (mine) moved = commit(i, mine.edge, mine.distance) || moved;
+        if (theirs) moved = commit(other.index, theirs.edge, theirs.distance) || moved;
+      }
+    }
+    // Nothing left to pull apart, or nothing left that can be pulled apart without costing more
+    // than the crowding does.
+    if (!crowded || !moved) break;
+  }
+
+  return shapes;
+}

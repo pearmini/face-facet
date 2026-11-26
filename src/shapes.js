@@ -3,6 +3,7 @@ import {grow, maskToContours} from "./contour.js";
 import {decompose} from "./decompose.js";
 import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
 import {bestCover} from "./cover.js";
+import {separate} from "./separate.js";
 import {simplifyTo} from "./simplify.js";
 import {openCuts, triangulate} from "./triangulate.js";
 
@@ -93,10 +94,32 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
 // of its own area a region may overlap before that counts as a collision. gain is how much
 // more of a region a corner must cover to be worth taking; below it the plainer shape wins.
 // slice is how wide a gap opens between the triangles a shape is cut into, as a fraction of
-// the smaller side of the image; the shape's own outline is left alone.
+// the smaller side of the image; the shape's own outline is left alone. seam is the gap between
+// one shape and the next, in the same units. It is set a little above slice because a shape has
+// to give way to reach it and seldom reaches it exactly, so the two land at about the same
+// distance on the page; asked for much more than this the shapes overshoot, collide somewhere
+// else and the seam comes out narrower than asking for less. keep is how much of its own area a
+// shape must hold on to while it gives way — too high and a crowded shape cannot retreat far
+// enough to open the seam at all.
 //
 // inset pulls every region edge in by that many mask pixels before it is traced.
-export function faceShapes(regions, {width, height, floor = 3, ceiling = 4, limit = 24, solidity = 0.65, tolerance = 0.005, gain = 0.04, slice = 0.024, inset = 0} = {}) {
+export function faceShapes(
+  regions,
+  {
+    width,
+    height,
+    floor = 3,
+    ceiling = 4,
+    limit = 24,
+    solidity = 0.65,
+    tolerance = 0.005,
+    gain = 0.04,
+    slice = 0.024,
+    seam = 0.035,
+    keep = 0.45,
+    inset = 0,
+  } = {},
+) {
   const features = [];
   const outlines = [];
   const contours = [];
@@ -108,7 +131,14 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 4, limi
   for (const [name, region] of Object.entries(regions)) {
     switch (region.type) {
       case "circle": {
-        features.push({type: "circle", region: name, feature: true, cx: region.cx, cy: region.cy, radius: region.radius});
+        features.push({
+          type: "circle",
+          region: name,
+          feature: true,
+          cx: region.cx,
+          cy: region.cy,
+          radius: region.radius,
+        });
         break;
       }
       case "triangle": {
@@ -170,14 +200,28 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 4, limi
     if (!polygon || polygon.length < 3) continue;
     placed.push(polygon);
     outlines.push({type: "polygon", region: part.name, feature: false, points: polygon});
+  }
+
+  // Adding corners cannot always keep two regions off each other, so whatever overlap is left
+  // once every shape is down is taken out of the geometry: the edge each collision came in
+  // through slides inward until the shapes clear. Done before the shapes are cut up, so the
+  // triangles are cut from outlines that already fit together.
+  const span = Math.min(width, height);
+  const separated = separate(
+    outlines.map((outline) => outline.points),
+    {fixed: placed.slice(0, features.length), gap: seam * span, floor: keep},
+  );
+  outlines.forEach((outline, i) => (outline.points = separated[i]));
+
+  for (const outline of outlines) {
     // The same shape cut into triangles. These are already plain shapes, so a four point one
     // gives two triangles and the picture stays as sparse as the outlines it came from.
-    for (const triangle of triangulate(polygon)) {
+    for (const triangle of triangulate(outline.points)) {
       triangles.push({
         type: "polygon",
-        region: part.name,
+        region: outline.region,
         feature: false,
-        points: openCuts(triangle, polygon, slice * Math.min(width, height)),
+        points: openCuts(triangle, outline.points, slice * span),
       });
     }
   }
