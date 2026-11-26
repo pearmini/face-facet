@@ -1,5 +1,5 @@
 import {contours} from "d3-contour";
-import {polygonArea} from "./polygon.js";
+import {ringsArea} from "./polygon.js";
 
 // A part this much smaller than the region's biggest one is speckle from the segmenter.
 const MIN_PART_AREA = 0.05;
@@ -49,9 +49,9 @@ export function grow(mask, radius) {
   return {width, height, data: moved, channels: 1};
 }
 
-// The outer rings of a mask, largest first. A region can be split into several parts — two
-// shoulders of a collar, hair either side of a face — and each is traced on its own, since
-// joining disjoint rings into one point list would triangulate into nonsense.
+// The parts of a mask, largest first. A region can be split into several — two shoulders of a
+// collar, hair either side of a face — and each is traced on its own. Each part is a list of
+// rings: its outline, then any holes in it, which hair wrapping right round a face leaves.
 export function maskToContours(mask) {
   const {width, height, data, channels = 1} = mask;
   const values = new Float32Array(width * height);
@@ -59,9 +59,11 @@ export function maskToContours(mask) {
     values[i] = data[i * channels] / 255;
   }
   const contour = contours().size([width, height]).contour(values, 0.5);
-  const rings = contour.coordinates.map((polygon) => polygon[0]).filter((ring) => ring?.length >= 4);
-  if (!rings.length) return [];
-  const ranked = rings.map((ring) => ({ring, area: polygonArea(ring)})).sort((a, b) => b.area - a.area);
+  const parts = contour.coordinates
+    .map((polygon) => polygon.filter((ring) => ring?.length >= 4))
+    .filter((rings) => rings.length);
+  if (!parts.length) return [];
+  const ranked = parts.map((rings) => ({rings, area: ringsArea(rings)})).sort((a, b) => b.area - a.area);
   const floor = ranked[0].area * MIN_PART_AREA;
-  return ranked.filter((d) => d.area >= floor).map((d) => d.ring);
+  return ranked.filter((d) => d.area >= floor).map((d) => d.rings);
 }
