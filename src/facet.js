@@ -7,7 +7,8 @@ export async function facet(
   image,
   {
     floor = 3,
-    ceiling = 24,
+    ceiling = 4,
+    limit = 24,
     solidity = 0.65,
     tolerance = 0.005,
     inset = 0,
@@ -17,18 +18,19 @@ export async function facet(
   const height = image.naturalHeight ?? image.height;
   const {landmarks, irisConnections} = await faceLandmarks(image);
   if (!landmarks) {
-    return {width, height, shapes: [], lobes: [], contours: [], segmentation: [], landmarks: null};
+    return {width, height, shapes: [], lobes: [], triangles: [], contours: [], segmentation: [], landmarks: null};
   }
   const segmentation = await faceSegments(image);
   const regions = faceRegions(landmarks, segmentation, irisConnections, {width, height});
-  const {shapes, contours, lobes} = faceShapes(regions, {
+  const {shapes, contours, lobes, triangles} = faceShapes(regions, {
     width,
     height,
     floor,
     ceiling,
+    limit,
     solidity,
     tolerance,
     inset,
   });
-  return {width, height, shapes, lobes, contours, segmentation, landmarks};
+  return {width, height, shapes, lobes, triangles, contours, segmentation, landmarks};
 }

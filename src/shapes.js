@@ -3,6 +3,7 @@ import {grow, maskToContours} from "./contour.js";
 import {decompose} from "./decompose.js";
 import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
 import {simplifyTo} from "./simplify.js";
+import {triangulate} from "./triangulate.js";
 
 function openRing(ring) {
   const [fx, fy] = ring[0];
@@ -41,34 +42,53 @@ function featureOutline(shape) {
   });
 }
 
-// The fewest points this ring can be drawn with while still keeping off everything already
-// placed.
+// The outline for a lobe: the most points it may use, so long as it keeps off everything
+// already placed.
 //
-// The masks behind these regions are disjoint, so an overlap is only ever something
+// Up to the ceiling the most is wanted, not the fewest. Three points and four both clearing
+// means four is free, and four is the better likeness — the fewest that merely fits is a
+// poorer shape for no gain.
+//
+// Past the ceiling the reasoning turns around. Those points are being spent to escape a
+// collision rather than to flatter the shape, so the first count that fits is taken and no
+// more. The masks behind these regions are disjoint, so an overlap is only ever something
 // simplification introduced, and every point added moves the outline back towards a boundary
-// that cannot overlap. The count therefore starts at a triangle and climbs until the shape
-// fits, which spends points only where a conflict actually demands them.
-function fewestPoints(ring, placed, {floor, ceiling, tolerance}) {
-  let fallback = null;
+// that cannot overlap — there is always some count that works.
+function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance}) {
+  const clears = (points) => overlapArea(points, placed) <= polygonArea(points) * tolerance;
+  let last = -1;
+  let within = null;
   for (let count = floor; count <= ceiling; count++) {
     const candidate = simplifyTo(ring, count);
-    if (candidate.length < 3) continue;
     // Douglas-Peucker drops points in jumps, so asking for one more often returns the same
     // ring; there is nothing to retest when it does.
-    if (fallback && candidate.length === fallback.length) continue;
-    fallback = candidate;
-    if (overlapArea(candidate, placed) <= polygonArea(candidate) * tolerance) return candidate;
+    if (candidate.length < 3 || candidate.length === last) continue;
+    last = candidate.length;
+    if (clears(candidate)) within = candidate;
   }
-  return fallback;
+  if (within) return within;
+
+  let fallback = null;
+  for (let count = ceiling + 1; count <= limit; count++) {
+    const candidate = simplifyTo(ring, count);
+    if (candidate.length < 3 || candidate.length === last) continue;
+    last = candidate.length;
+    if (!fallback) fallback = candidate;
+    if (clears(candidate)) return candidate;
+  }
+  return fallback ?? simplifyTo(ring, ceiling);
 }
 
-// floor and ceiling bound how few and how many points a region may be drawn with. solidity is
+
+// floor and ceiling are the fewest and the most points a shape may be drawn with, and within
+// that range the most is taken. A shape that cannot clear its neighbours anywhere in it is
+// given more, up to limit, and then only as few as it takes. solidity is
 // how close to convex a lobe has to stay as a region is split into them: at 1 the lobes are
 // strictly convex and there are many, and lower leaves fewer and looser. tolerance is the share
 // of its own area a region may overlap before that counts as a collision.
 //
 // inset pulls every region edge in by that many mask pixels before it is traced.
-export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, solidity = 0.65, tolerance = 0.005, inset = 0} = {}) {
+export function faceShapes(regions, {width, height, floor = 3, ceiling = 4, limit = 24, solidity = 0.65, tolerance = 0.005, inset = 0} = {}) {
   const features = [];
   const outlines = [];
   const contours = [];
@@ -110,6 +130,7 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, sol
 
   const parts = [];
   const lobes = [];
+  const triangles = [];
   for (const [name, region] of Object.entries(regions)) {
     if (region.type !== "contour") continue;
     const traced = contoursInImageSpace(region.mask, width, height);
@@ -137,10 +158,20 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, sol
   parts.sort((a, b) => a.area - b.area);
 
   for (const part of parts) {
-    const polygon = fewestPoints(part.ring, placed, {floor, ceiling, tolerance});
+    const polygon = fewestPoints(part.ring, placed, {floor, ceiling, limit, tolerance});
     if (!polygon || polygon.length < 3) continue;
     placed.push(polygon);
     outlines.push({type: "polygon", region: part.name, feature: false, points: polygon});
+    // The same shape cut into triangles. These are already plain shapes, so a four point one
+    // gives two triangles and the picture stays as sparse as the outlines it came from.
+    for (const triangle of triangulate(polygon)) {
+      triangles.push({
+        type: "polygon",
+        region: part.name,
+        feature: false,
+        points: triangle.map((i) => polygon[i]),
+      });
+    }
   }
 
   // Painted largest first, so the small shapes sit on top of the big ones behind them.
@@ -149,6 +180,7 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 24, sol
   const landmarkFeatures = features.filter((shape) => shape.type !== "ellipse");
   return {
     lobes: [...lobes],
+    triangles: [...triangles, ...features],
     shapes: [...outlines, ...features],
     contours: [...contours, ...landmarkFeatures],
   };

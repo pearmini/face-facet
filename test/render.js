@@ -115,7 +115,7 @@ export function renderSegmentation(segmentation) {
 }
 
 // Lays out the panels in a row, each scaled to the same display width.
-export function compare(nodes, {width = 160} = {}) {
+export function compare(nodes, {width = 200} = {}) {
   const row = create("div").style("display", "flex").style("gap", "12px").style("align-items", "flex-start");
   for (const node of nodes) {
     row.append(() => node).style("width", `${width}px`).style("height", "auto");

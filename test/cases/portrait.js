@@ -7,15 +7,14 @@ import {renderShapes, renderSegmentation, loadImage, compare, report} from "../r
 function facetCase(file, options) {
   return async () => {
     const image = await loadImage(`./images/${file}`);
-    const {width, height, shapes, lobes, contours, segmentation} = await facet(image, options);
+    const {width, height, shapes, lobes, triangles, contours, segmentation} = await facet(image, options);
     const trace = {width, height, random: randomLcg(42), filled: false};
     const panels = compare([
       image,
       renderSegmentation(segmentation),
       renderShapes(contours, {...trace, strokeWidth: 4}),
-      renderShapes(lobes, {...trace, strokeWidth: 4}),
       renderShapes(shapes, trace),
-      renderShapes(shapes, {width, height, random: randomLcg(42)}),
+      renderShapes(triangles, {width, height, random: randomLcg(42)}),
     ]);
 
     // How thin a piece is: a spike scores near zero, a round shape above a half.

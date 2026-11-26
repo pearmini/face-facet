@@ -1,6 +1,119 @@
 import earcut from "earcut";
 
+// Past this many corners the search is not worth its cost, and ear clipping takes over.
+const MAX_EXACT = 10;
+const MAX_CANDIDATES = 20000;
+
+// How poor a triangle is: perimeter squared over area. Lowest for an equilateral one, at about
+// 20.8, and climbing without bound as it flattens into a splinter.
+function badness(a, b, c) {
+  const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+  if (area <= 1e-9) return Infinity;
+  const perimeter =
+    Math.hypot(b[0] - a[0], b[1] - a[1]) + Math.hypot(c[0] - b[0], c[1] - b[1]) + Math.hypot(a[0] - c[0], a[1] - c[1]);
+  return (perimeter * perimeter) / area;
+}
+
+function side(a, b, p) {
+  return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+}
+
+function crosses(a, b, c, d) {
+  const s1 = side(a, b, c);
+  const s2 = side(a, b, d);
+  const s3 = side(c, d, a);
+  const s4 = side(c, d, b);
+  return s1 * s2 < 0 && s3 * s4 < 0;
+}
+
+function contains(polygon, [px, py]) {
+  let hit = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+// A chord may only be used if it stays inside the shape and crosses no edge.
+function usable(polygon, i, j) {
+  const n = polygon.length;
+  if ((i + 1) % n === j || (j + 1) % n === i) return true;
+  const a = polygon[i];
+  const b = polygon[j];
+  for (let k = 0; k < n; k++) {
+    const l = (k + 1) % n;
+    if (k === i || k === j || l === i || l === j) continue;
+    if (crosses(a, b, polygon[k], polygon[l])) return false;
+  }
+  return contains(polygon, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+}
+
+// The triangulation that spreads best over the shape.
+//
+// Ear clipping takes the first ear it finds, which on a plain shape collapses into a fan from
+// one corner: every triangle a wedge pivoting on the same point, so the fill reads as a
+// starburst rather than as facets. At these sizes every way of cutting the shape can simply be
+// tried, and the best kept.
+//
+// Judged in three parts, in order. The poorest triangle comes first, since one splinter spoils
+// the set. Then how many triangles meet at the busiest corner, which is the fan itself — and it
+// comes free, because the fan and the spread almost always tie on the first measure: an octagon
+// goes from six triangles on one corner to three without its worst triangle changing at all.
+// Total poorness settles anything still level.
+function spreadTriangulation(polygon) {
+  const n = polygon.length;
+  const memo = new Map();
+
+  const ways = (i, j) => {
+    if (j <= i + 1) return [[]];
+    const key = i * n + j;
+    if (memo.has(key)) return memo.get(key);
+    const out = [];
+    for (let k = i + 1; k < j; k++) {
+      if (k !== i + 1 && !usable(polygon, i, k)) continue;
+      if (k !== j - 1 && !usable(polygon, k, j)) continue;
+      if (!Number.isFinite(badness(polygon[i], polygon[k], polygon[j]))) continue;
+      for (const left of ways(i, k)) {
+        for (const right of ways(k, j)) {
+          out.push([[i, k, j], ...left, ...right]);
+          if (out.length > MAX_CANDIDATES) return (memo.set(key, out), out);
+        }
+      }
+    }
+    memo.set(key, out);
+    return out;
+  };
+
+  let best = null;
+  for (const triangles of ways(0, n - 1)) {
+    if (!triangles.length) continue;
+    let worst = 0;
+    let total = 0;
+    const meeting = new Map();
+    for (const [a, b, c] of triangles) {
+      const score = badness(polygon[a], polygon[b], polygon[c]);
+      worst = Math.max(worst, score);
+      total += score;
+      for (const v of [a, b, c]) meeting.set(v, (meeting.get(v) ?? 0) + 1);
+    }
+    if (!Number.isFinite(worst)) continue;
+    const hub = Math.max(...meeting.values());
+    // Two ways of cutting that tie mathematically still differ in the last bits, so a plain
+    // equality test never sees the tie and the later measures never get to decide.
+    const close = best && Math.abs(worst - best.worst) <= Math.max(worst, best.worst) * 1e-9;
+    const wins = !best || (close ? hub < best.hub || (hub === best.hub && total < best.total) : worst < best.worst);
+    if (wins) best = {triangles, worst, hub, total};
+  }
+  return best?.triangles ?? null;
+}
+
 export function triangulate(polygon) {
+  if (polygon.length <= MAX_EXACT) {
+    const spread = spreadTriangulation(polygon);
+    if (spread) return spread;
+  }
   const coords = polygon.flatMap((p) => [p[0], p[1]]);
   const indices = earcut(coords);
   const triangles = [];
