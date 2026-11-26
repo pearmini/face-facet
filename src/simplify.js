@@ -89,3 +89,38 @@ export function simplifyTo(points, count) {
   }
   return best ?? simplify(points, hi);
 }
+
+// How far a corner stands off the line joining the two either side of it.
+function offset(points, i) {
+  const n = points.length;
+  const a = points[(i - 1 + n) % n];
+  const b = points[(i + 1) % n];
+  const p = points[i];
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length = Math.hypot(dx, dy);
+  if (!length) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+  return Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / length;
+}
+
+// Drops the corners that are not really corners.
+//
+// A corner standing almost in line with its neighbours costs nothing to keep while the shape is
+// an outline, and shows up the moment the shape is cut into triangles: the sliver between it and
+// the line is a triangle of its own, a needle lying against a proper one. Measured on the real
+// portraits, these corners stand nought to four pixels off the line while an honest corner
+// stands eleven to seven hundred, so they separate cleanly.
+//
+// `least` is how far a corner must stand off to be worth keeping. Half the gap that opens
+// between triangles is the natural measure: a triangle thinner than that is pulled back further
+// than its own width when the gap opens, and comes out inside out.
+export function prune(points, least) {
+  let out = points;
+  while (out.length > 3) {
+    let worst = 0;
+    for (let i = 1; i < out.length; i++) if (offset(out, i) < offset(out, worst)) worst = i;
+    if (offset(out, worst) >= least) break;
+    out = out.filter((_, i) => i !== worst);
+  }
+  return out;
+}

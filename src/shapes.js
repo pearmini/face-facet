@@ -4,7 +4,7 @@ import {decompose} from "./decompose.js";
 import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
 import {bestCover} from "./cover.js";
 import {separate} from "./separate.js";
-import {simplifyTo} from "./simplify.js";
+import {prune, simplifyTo} from "./simplify.js";
 import {openCuts, triangulate} from "./triangulate.js";
 
 function openRing(ring) {
@@ -100,7 +100,8 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
 // distance on the page; asked for much more than this the shapes overshoot, collide somewhere
 // else and the seam comes out narrower than asking for less. keep is how much of its own area a
 // shape must hold on to while it gives way — too high and a crowded shape cannot retreat far
-// enough to open the seam at all.
+// enough to open the seam at all. speck is the smallest a shape may be, as a fraction of the
+// whole image; anything under it is dropped rather than drawn.
 //
 // inset pulls every region edge in by that many mask pixels before it is traced.
 export function faceShapes(
@@ -117,6 +118,7 @@ export function faceShapes(
     slice = 0.024,
     seam = 0.035,
     keep = 0.45,
+    speck = 0.0023,
     inset = 0,
   } = {},
 ) {
@@ -187,10 +189,11 @@ export function faceShapes(
       for (const lobe of decompose(rough, {solidity})) {
         if (lobe.length < 3) continue;
         parts.push({name, ring: lobe, area: polygonArea(lobe)});
-        lobes.push({type: "polygon", region: name, points: lobe});
       }
     }
   }
+
+  for (const part of parts) lobes.push({type: "polygon", region: part.name, points: part.ring});
 
   // Smallest first. Whoever goes first keeps the simplest shape and everyone after pays for it,
   // so the small regions are the ones to protect: fifteen points on a collar reads as fussy,
@@ -218,6 +221,20 @@ export function faceShapes(
     {fixed: placed.slice(0, features.length), gap: seam * span, floor: keep},
   );
   outlines.forEach((outline, i) => (outline.points = separated[i]));
+
+  // A corner left standing almost in line with its neighbours would become a needle of a
+  // triangle. Dropped here rather than after cutting, so the outline and the triangles cut
+  // from it stay the same shape.
+  for (const outline of outlines) outline.points = prune(outline.points, (slice * span) / 2);
+
+  // The shapes too small to be worth drawing, dropped in one place at the end rather than
+  // wherever they might arise. Splitting a region leaves crumbs, giving way to a neighbour
+  // wears a shape down, and pruning a corner takes a little more; a shape judged before any of
+  // those has not finished changing size, and the one that slipped through was measured at its
+  // placed size and drawn at two thirds of it.
+  const kept = outlines.filter((outline) => polygonArea(outline.points) >= speck * width * height);
+  outlines.length = 0;
+  outlines.push(...kept);
 
   for (const outline of outlines) {
     // The same shape cut into triangles. These are already plain shapes, so a four point one

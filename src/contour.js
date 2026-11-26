@@ -1,9 +1,6 @@
 import {contours} from "d3-contour";
 import {ringsArea} from "./polygon.js";
 
-// A part this much smaller than the region's biggest one is speckle from the segmenter.
-const MIN_PART_AREA = 0.05;
-
 // Moves every edge of a mask by radius, as a separable morphological filter: outwards when
 // positive, inwards when negative. Regions are simplified independently of one another, so a
 // shared border ends up in two different places — growing them first means one always covers
@@ -63,7 +60,11 @@ export function maskToContours(mask) {
     .map((polygon) => polygon.filter((ring) => ring?.length >= 4))
     .filter((rings) => rings.length);
   if (!parts.length) return [];
-  const ranked = parts.map((rings) => ({rings, area: ringsArea(rings)})).sort((a, b) => b.area - a.area);
-  const floor = ranked[0].area * MIN_PART_AREA;
-  return ranked.filter((d) => d.area >= floor).map((d) => d.rings);
+  // Biggest first, and nothing dropped: whether a piece is too small to draw is decided once,
+  // on the finished shapes, rather than here on a traced part that has yet to be simplified,
+  // placed, moved aside for its neighbours and pruned.
+  return parts
+    .map((rings) => ({rings, area: ringsArea(rings)}))
+    .sort((a, b) => b.area - a.area)
+    .map((d) => d.rings);
 }
