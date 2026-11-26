@@ -5,11 +5,14 @@ async function ensureModel() {
     loadPromise = (async () => {
       const {pipeline} = await import("@huggingface/transformers");
       const hasWebGPU = typeof navigator !== "undefined" && !!navigator.gpu && !!(await navigator.gpu.requestAdapter().catch(() => null));
-      const segmenter = await pipeline(
-        "image-segmentation",
-        "Xenova/face-parsing",
-        hasWebGPU ? {device: "webgpu", dtype: "fp32"} : {dtype: "q8"},
-      );
+      // The device may vary with the machine, the precision may not. Choosing fp32 on a GPU and
+      // the quantised weights without one is choosing a different model, and a different model
+      // draws a different face: lobes appear and vanish between one machine and the next, and
+      // measuring the output on one says nothing about the other.
+      const segmenter = await pipeline("image-segmentation", "Xenova/face-parsing", {
+        ...(hasWebGPU ? {device: "webgpu"} : null),
+        dtype: "fp32",
+      });
       return segmenter;
     })();
   }
