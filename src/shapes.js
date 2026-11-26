@@ -5,7 +5,9 @@ import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
 import {bestCover} from "./cover.js";
 import {separate} from "./separate.js";
 import {prune, simplifyTo} from "./simplify.js";
-import {openCuts, triangulate, withoutNeedles} from "./triangulate.js";
+import {openEdges, withoutNeedles} from "./triangulate.js";
+import {randomLcg} from "d3-random";
+import {carve} from "./carve.js";
 
 function openRing(ring) {
   const [fx, fy] = ring[0];
@@ -103,7 +105,9 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
 // enough to open the seam at all. speck is the smallest a shape may be, as a fraction of the
 // whole image; anything under it is dropped rather than drawn. sliver is the same for a single
 // triangle once a shape has been cut up, so a needle can be dropped without taking the shape it
-// came from with it.
+// came from with it. quads is how often a piece comes off
+// four-sided rather than as a triangle, and seed fixes which ones do, so the same photo gives
+// the same picture twice.
 //
 // inset pulls every region edge in by that many mask pixels before it is traced.
 export function faceShapes(
@@ -122,9 +126,12 @@ export function faceShapes(
     keep = 0.45,
     speck = 0.0015,
     sliver = 0.001,
+    quads = 0.25,
+    seed = 42,
     inset = 0,
   } = {},
 ) {
+  const random = randomLcg(seed);
   const features = [];
   const outlines = [];
   const contours = [];
@@ -256,12 +263,15 @@ export function faceShapes(
   outlines.push(...kept);
 
   for (const outline of outlines) {
-    // The same shape cut into triangles. These are already plain shapes, so a four point one
-    // gives two triangles and the picture stays as sparse as the outlines it came from.
-    for (const triangle of triangulate(outline.points)) {
-      const points = openCuts(triangle, outline.points, slice * span);
+    // Taken apart one piece at a time: the largest trapezoid that can be freed along a single
+    // chord, or a triangle when no trapezoid can. A trapezoid costs the shape two corners and a
+    // triangle one, so the quiet four-sided pieces come off first and the triangles are left for
+    // the corners nothing else could cover.
+    const pieces = carve(outline.points, {random, quads}) ?? [];
+    for (const piece of pieces) {
+      const points = openEdges(piece.points, piece.cuts, slice * span);
       // A needle that survived losing its corner is one whose corners the neighbouring
-      // triangles also use, so there is nothing to drop but the piece itself.
+      // pieces also use, so there is nothing to drop but the piece itself.
       if (polygonArea(points) < sliver * width * height) continue;
       triangles.push({type: "polygon", region: outline.region, feature: false, points});
     }

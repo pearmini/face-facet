@@ -221,13 +221,22 @@ export function mergeTriangles(triangles, {random, rate = 0}) {
 // Both triangles either side of a cut pull back by half, so the gap between them is the whole.
 export function openCuts(triangle, polygon, distance) {
   const points = triangle.map((i) => polygon[i]);
-  if (!(distance > 0)) return points;
   const n = polygon.length;
-  const onOutline = triangle.map((a, k) => {
+  const cuts = triangle.map((a, k) => {
     const b = triangle[(k + 1) % 3];
-    return (a + 1) % n === b || (b + 1) % n === a;
+    return !((a + 1) % n === b || (b + 1) % n === a);
   });
-  if (onOutline.every(Boolean)) return points;
+  return openEdges(points, cuts, distance);
+}
+
+// Pulls the flagged edges of a piece inward, leaving the rest exactly where they are.
+//
+// Each corner moves to wherever its two edges now meet, so an edge that was not flagged keeps
+// the line it was on and the shape's own silhouette is untouched. Both pieces either side of a
+// cut pull back half the distance, so the gap between them is the whole.
+export function openEdges(points, cuts, distance) {
+  if (!(distance > 0) || !cuts.some(Boolean)) return points;
+  const n = points.length;
 
   let cx = 0;
   let cy = 0;
@@ -235,11 +244,11 @@ export function openCuts(triangle, polygon, distance) {
     cx += x;
     cy += y;
   }
-  cx /= 3;
-  cy /= 3;
+  cx /= n;
+  cy /= n;
 
   const lines = points.map((a, k) => {
-    const b = points[(k + 1) % 3];
+    const b = points[(k + 1) % n];
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     const length = Math.hypot(dx, dy) || 1;
@@ -249,13 +258,13 @@ export function openCuts(triangle, polygon, distance) {
       nx = -nx;
       ny = -ny;
     }
-    const d = onOutline[k] ? 0 : distance / 2;
+    const d = cuts[k] ? distance / 2 : 0;
     return {x: a[0] + nx * d, y: a[1] + ny * d, dx, dy};
   });
 
   const out = [];
-  for (let k = 0; k < 3; k++) {
-    const p = lines[(k + 2) % 3];
+  for (let k = 0; k < n; k++) {
+    const p = lines[(k - 1 + n) % n];
     const q = lines[k];
     const den = p.dx * q.dy - p.dy * q.dx;
     if (Math.abs(den) < 1e-9) {

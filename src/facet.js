@@ -17,6 +17,8 @@ export async function facet(
     keep = 0.45,
     speck = 0.0015,
     sliver = 0.001,
+    quads = 0.25,
+    seed = 42,
     inset = 0,
   } = {},
 ) {
@@ -52,6 +54,8 @@ export async function facet(
     keep,
     speck,
     sliver,
+    quads,
+    seed,
     inset,
   });
   return {width, height, shapes, lobes, placements, triangles, contours, segmentation, landmarks};
