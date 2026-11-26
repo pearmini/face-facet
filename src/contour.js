@@ -4,40 +4,49 @@ import {polygonArea} from "./polygon.js";
 // A part this much smaller than the region's biggest one is speckle from the segmenter.
 const MIN_PART_AREA = 0.05;
 
-// Grows a mask by radius, as a separable max filter. Neighbouring regions are simplified
-// apart from one another, so their shared border lands in two different places and leaves a
-// wedge of background between them; overlapping them first means one always covers the seam.
-export function dilate(mask, radius) {
+// Moves every edge of a mask by radius, as a separable morphological filter: outwards when
+// positive, inwards when negative. Regions are simplified independently of one another, so a
+// shared border ends up in two different places — growing them first means one always covers
+// the seam, shrinking them pulls the pair apart so neither strays over the other.
+//
+// The window is clamped rather than padded, so the frame edge neither grows nor eats into a
+// region that runs off the side of the picture.
+export function grow(mask, radius) {
   const {width, height, data, channels = 1} = mask;
   // Rounded because the window is walked by array index: a fractional bound reads past every
   // slot as undefined and the mask comes back empty.
-  const r = Math.round(radius);
+  const r = Math.round(Math.abs(radius));
   if (!(r > 0)) return mask;
+  const out = radius > 0;
+  const seed = out ? 0 : 255;
+  const better = out ? (v, best) => v > best : (v, best) => v < best;
+
   const source = new Uint8Array(width * height);
   for (let i = 0; i < source.length; i++) source[i] = data[i * channels];
+
   const wide = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      let best = 0;
+      let best = seed;
       for (let k = Math.max(0, x - r), end = Math.min(width - 1, x + r); k <= end; k++) {
         const v = source[y * width + k];
-        if (v > best) best = v;
+        if (better(v, best)) best = v;
       }
       wide[y * width + x] = best;
     }
   }
-  const grown = new Uint8Array(width * height);
+  const moved = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      let best = 0;
+      let best = seed;
       for (let k = Math.max(0, y - r), end = Math.min(height - 1, y + r); k <= end; k++) {
         const v = wide[k * width + x];
-        if (v > best) best = v;
+        if (better(v, best)) best = v;
       }
-      grown[y * width + x] = best;
+      moved[y * width + x] = best;
     }
   }
-  return {width, height, data: grown, channels: 1};
+  return {width, height, data: moved, channels: 1};
 }
 
 // The outer rings of a mask, largest first. A region can be split into several parts — two
