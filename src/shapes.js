@@ -2,6 +2,7 @@ import {fitEllipse} from "./ellipse.js";
 import {grow, maskToContours} from "./contour.js";
 import {decompose} from "./decompose.js";
 import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
+import {bestCover} from "./cover.js";
 import {simplifyTo} from "./simplify.js";
 import {triangulate} from "./triangulate.js";
 
@@ -59,7 +60,10 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance}) {
   let last = -1;
   let within = null;
   for (let count = floor; count <= ceiling; count++) {
-    const candidate = simplifyTo(ring, count);
+    // Within the ceiling the corners are chosen for how much of the region they cover, which
+    // is what the shape is for. Past it they are chosen by simplification, since those points
+    // are being spent to dodge a neighbour and the count climbs out of reach of a search.
+    const candidate = bestCover(ring, count);
     // Douglas-Peucker drops points in jumps, so asking for one more often returns the same
     // ring; there is nothing to retest when it does.
     if (candidate.length < 3 || candidate.length === last) continue;
