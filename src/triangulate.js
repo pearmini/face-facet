@@ -1,4 +1,5 @@
 import earcut from "earcut";
+import {polygonArea} from "./polygon.js";
 
 // Past this many corners the search is not worth its cost, and ear clipping takes over.
 const MAX_EXACT = 10;
@@ -263,6 +264,43 @@ export function openCuts(triangle, polygon, distance) {
     }
     const t = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / den;
     out.push([p.x + p.dx * t, p.y + p.dy * t]);
+  }
+  return out;
+}
+
+// Drops the corners whose only effect is to add a needle.
+//
+// Cutting a shape in two can leave a splinter beside a proper triangle. Dropping the splinter
+// afterwards leaves a notch in the shape; dropping the corner behind it leaves the shape whole,
+// as one triangle instead of two, and keeps the ground the splinter stood on.
+//
+// Which corner that is cannot be read off the outline — these corners stand as far off the line
+// through their neighbours as honest ones do — so it is found by consequence: cut the shape up,
+// find a piece too small to draw, and if some corner of it belongs to no other piece, that
+// corner is what put it there. A splinter with no such corner is left for the caller, since
+// removing any of its corners would take a neighbouring triangle apart too.
+//
+// `least` is the smallest a cut triangle may be, and `gap` the width that opens between them.
+export function withoutNeedles(polygon, least, gap) {
+  let out = polygon;
+  for (let guard = polygon.length; guard > 0 && out.length > 3; guard--) {
+    const n = out.length;
+    let corner = -1;
+    for (const triangle of triangulate(out)) {
+      if (polygonArea(openCuts(triangle, out, gap)) >= least) continue;
+      // A corner the rest of the shape does not depend on: both of its neighbours around the
+      // outline are the triangle's other two corners.
+      const only = triangle.find((v) => {
+        const rest = triangle.filter((u) => u !== v);
+        return rest.length === 2 && rest.every((u) => (u + 1) % n === v || (v + 1) % n === u);
+      });
+      if (only !== undefined) {
+        corner = only;
+        break;
+      }
+    }
+    if (corner < 0) break;
+    out = out.filter((_, i) => i !== corner);
   }
   return out;
 }

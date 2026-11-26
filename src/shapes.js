@@ -5,7 +5,7 @@ import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
 import {bestCover} from "./cover.js";
 import {separate} from "./separate.js";
 import {prune, simplifyTo} from "./simplify.js";
-import {openCuts, triangulate} from "./triangulate.js";
+import {openCuts, triangulate, withoutNeedles} from "./triangulate.js";
 
 function openRing(ring) {
   const [fx, fy] = ring[0];
@@ -101,7 +101,9 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
 // else and the seam comes out narrower than asking for less. keep is how much of its own area a
 // shape must hold on to while it gives way — too high and a crowded shape cannot retreat far
 // enough to open the seam at all. speck is the smallest a shape may be, as a fraction of the
-// whole image; anything under it is dropped rather than drawn.
+// whole image; anything under it is dropped rather than drawn. sliver is the same for a single
+// triangle once a shape has been cut up, so a needle can be dropped without taking the shape it
+// came from with it.
 //
 // inset pulls every region edge in by that many mask pixels before it is traced.
 export function faceShapes(
@@ -118,7 +120,8 @@ export function faceShapes(
     slice = 0.024,
     seam = 0.035,
     keep = 0.45,
-    speck = 0.0023,
+    speck = 0.0015,
+    sliver = 0.001,
     inset = 0,
   } = {},
 ) {
@@ -216,16 +219,32 @@ export function faceShapes(
   // Kept so the dev page can show where each shape stood before it gave way, which is the only
   // way to tell a shape that was placed badly from one the separation pass pushed out of place.
   const placements = outlines.map((outline) => ({...outline, points: outline.points.map((p) => [...p])}));
-  const separated = separate(
-    outlines.map((outline) => outline.points),
-    {fixed: placed.slice(0, features.length), gap: seam * span, floor: keep},
-  );
-  outlines.forEach((outline, i) => (outline.points = separated[i]));
 
-  // A corner left standing almost in line with its neighbours would become a needle of a
-  // triangle. Dropped here rather than after cutting, so the outline and the triangles cut
-  // from it stay the same shape.
-  for (const outline of outlines) outline.points = prune(outline.points, (slice * span) / 2);
+  // Corners are settled before the shapes are pulled apart, not after. A corner standing almost
+  // in line with its neighbours would become a needle of a triangle; a corner that earns its
+  // keep only by adding a needle goes the same way, so the shape comes out whole — one clean
+  // triangle rather than a good one with a splinter beside it.
+  //
+  // Dropping a corner moves the outline that was left of it, and a corner that pointed inwards
+  // lets the shape out into the space beside it, so doing this after the seams were opened
+  // closes them again: a neck losing its fourth corner came back to within 1.4px of the hair
+  // where a 16.3px seam had just been made. Separation has to see the shape that will be drawn.
+  // Twice, because the two steps undo one another in both directions: dropping a corner closes
+  // a seam, and moving an edge to open a seam can leave a corner that was fine before standing
+  // almost in line with its new neighbours. The second round settles what the first disturbed,
+  // and a third was measured to change nothing: what survives two rounds is a splinter whose
+  // corners the triangles beside it also use, which no corner can be dropped to remove.
+  for (let round = 0; round < 2; round++) {
+    for (const outline of outlines) {
+      const pruned = prune(outline.points, (slice * span) / 2);
+      outline.points = withoutNeedles(pruned, sliver * width * height, slice * span);
+    }
+    const separated = separate(
+      outlines.map((outline) => outline.points),
+      {fixed: placed.slice(0, features.length), gap: seam * span, floor: keep},
+    );
+    outlines.forEach((outline, i) => (outline.points = separated[i]));
+  }
 
   // The shapes too small to be worth drawing, dropped in one place at the end rather than
   // wherever they might arise. Splitting a region leaves crumbs, giving way to a neighbour
@@ -240,12 +259,11 @@ export function faceShapes(
     // The same shape cut into triangles. These are already plain shapes, so a four point one
     // gives two triangles and the picture stays as sparse as the outlines it came from.
     for (const triangle of triangulate(outline.points)) {
-      triangles.push({
-        type: "polygon",
-        region: outline.region,
-        feature: false,
-        points: openCuts(triangle, outline.points, slice * span),
-      });
+      const points = openCuts(triangle, outline.points, slice * span);
+      // A needle that survived losing its corner is one whose corners the neighbouring
+      // triangles also use, so there is nothing to drop but the piece itself.
+      if (polygonArea(points) < sliver * width * height) continue;
+      triangles.push({type: "polygon", region: outline.region, feature: false, points});
     }
   }
 
