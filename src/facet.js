@@ -7,8 +7,8 @@ export async function facet(
   image,
   {
     floor = 3,
-    ceiling = 5,
-    pointCost = 0.01,
+    ceiling = 24,
+    tolerance = 0.005,
     inset = 0,
   } = {},
 ) {
@@ -25,7 +25,7 @@ export async function facet(
     height,
     floor,
     ceiling,
-    pointCost,
+    tolerance,
     inset,
   });
   return {width, height, shapes, contours, segmentation, landmarks};

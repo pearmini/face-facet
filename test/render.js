@@ -50,13 +50,6 @@ export function renderShapes(
               .attr("rx", shape.rx)
               .attr("ry", shape.ry)
               .attr("transform", `rotate(${(shape.rotate * 180) / Math.PI} ${shape.cx} ${shape.cy})`)
-          : shape.holes?.length
-          // A region that wraps right round another has a hole in it, which needs a path:
-          // evenodd leaves the inner ring empty instead of filling over it.
-          ? svg
-              .append("path")
-              .attr("d", [shape.points, ...shape.holes].map((r) => `M${r.map((p) => p.join(",")).join("L")}Z`).join(""))
-              .attr("fill-rule", "evenodd")
           : svg.append("polygon").attr("points", shape.points.map((p) => p.join(",")).join(" "));
     // Only the facets are seamed: they tile against one another, while the features stand
     // alone with clearance already around them.
@@ -138,35 +131,4 @@ export function loadImage(src) {
     img.onerror = reject;
     img.src = src;
   });
-}
-
-// The panels with a table under them: what the segmenter found, what was traced from it, and
-// what came out the far end. Guessing at a region that went missing is slower than reading it.
-export function report(panels, rows, note) {
-  const box = create("div");
-  box.append(() => panels);
-  box.append("div").style("font", "12px ui-monospace, monospace").style("color", "#888").style("margin", "6px 0 2px").text(note);
-  const table = box.append("table").style("font", "12px ui-monospace, monospace").style("border-collapse", "collapse");
-  const columns = ["region", "traced", "drawn", "points", "kept"];
-  table
-    .append("tr")
-    .selectAll("th")
-    .data(columns)
-    .join("th")
-    .style("text-align", "left")
-    .style("padding", "1px 10px 1px 0")
-    .style("color", "#666")
-    .text((d) => d);
-  table
-    .selectAll("tr.row")
-    .data(rows)
-    .join("tr")
-    .attr("class", "row")
-    .selectAll("td")
-    .data((row) => columns.map((c) => row[c]))
-    .join("td")
-    .style("padding", "1px 10px 1px 0")
-    .style("color", (d, i) => (i === 0 ? "#bbb" : "#888"))
-    .text((d) => d);
-  return box.node();
 }

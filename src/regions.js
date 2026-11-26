@@ -5,12 +5,7 @@ const MOUTH_INDICES = [57, 287, 17];
 
 // Xenova/face-parsing emits the class name as the label. Listed back to front: the
 // features drawn from landmarks go on top of these.
-//
-// skin is not drawn — the face is left bare — but it still holds its ground, so that hair
-// wrapping round a head is cut along the face rather than closing over it. Leaving it out
-// altogether made the hair a slab across the face.
 const SEGMENT_REGIONS = [
-  ["skin", "skin", "obstacle"],
   ["cloth", "cloth", "contour"],
   ["neck", "neck", "contour"],
   ["hair", "hair", "contour"],
