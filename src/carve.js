@@ -201,10 +201,14 @@ export function carve(polygon, {random = () => 1, quads = 0} = {}) {
     // starts from now leaves along the chord.
     const rest = [];
     for (let k = 0; k < n; k++) {
-      const at = ring[(start + length - 1 + k) % n];
-      rest.push(k === 0 ? {...at, cut: true} : at);
+      rest.push(ring[(start + length - 1 + k) % n]);
       if (k >= n - length + 1) break;
     }
+    // What is left runs from the far end of the chord round to the near end, so the chord is
+    // the edge leaving the last corner, closing the ring — not the edge leaving the first.
+    // Flagging the first left the chord marked on the piece and unmarked on the remainder, so
+    // only one of the two pulled back and that gap came out half the width of every other.
+    rest[rest.length - 1] = {...rest[rest.length - 1], cut: true};
     ring = rest;
   };
 
