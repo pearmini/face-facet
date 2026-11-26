@@ -1,0 +1,32 @@
+import {randomLcg} from "d3-random";
+import {facet} from "../../src/index.js";
+import {renderShapes, renderSegmentation, loadImage, compare} from "../render.js";
+
+function facetCase(file, options) {
+  return async () => {
+    const image = await loadImage(`./images/${file}`);
+    const {width, height, shapes, outlines, contours, segmentation} = await facet(image, options);
+    const trace = {width, height, random: randomLcg(42), filled: false};
+    return compare([
+      image,
+      renderSegmentation(segmentation),
+      renderShapes(contours, {...trace, strokeWidth: 4}),
+      renderShapes(outlines, trace),
+      renderShapes(shapes, {width, height, random: randomLcg(42)}),
+    ]);
+  };
+}
+
+export const portraitMan = facetCase("portrait.jpg");
+
+// A knit hat, which is the only case that exercises the hat region.
+export const portraitBeanie = facetCase("beanie.jpg");
+
+// Glasses, and a face tilted steeply back: a hard pose for the landmarker.
+export const portraitGlasses = facetCase("glasses.jpg");
+
+// Long hair falling past the shoulders, the largest hair region of the set.
+export const portraitLongHair = facetCase("longhair.jpg");
+
+// A full side profile, where one ear is square on and the other is hidden.
+export const portraitProfile = facetCase("profile.jpg");

@@ -1,0 +1,48 @@
+{
+  "name": "face-facet",
+  "version": "0.1.0",
+  "description": "Turn a face photo into geometric shapes.",
+  "author": {
+    "name": "Bairui SU",
+    "url": "https://github.com/pearmini"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "module": "src/index.js",
+  "jsdelivr": "dist/face-facet.umd.min.js",
+  "unpkg": "dist/face-facet.umd.min.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "prepublishOnly": "rm -rf dist && rollup -c"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.0.0",
+    "@mediapipe/tasks-vision": "^1.2.0-rc.20261026",
+    "d3-array": "^3.2.5",
+    "d3-contour": "^4.0.2",
+    "d3-random": "^3.0.1",
+    "earcut": "^3.0.0"
+  },
+  "devDependencies": {
+    "@rollup/plugin-node-resolve": "^15.3.1",
+    "@rollup/plugin-terser": "^0.4.4",
+    "d3-scale-chromatic": "^3.1.1",
+    "d3-selection": "^3.0.1",
+    "eslint": "^8.57.1",
+    "eslint-config-prettier": "^9.1.2",
+    "prettier": "^3.8.1",
+    "rollup": "^4.60.1",
+    "vite": "^6.4.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

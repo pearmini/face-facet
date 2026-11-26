@@ -1,0 +1,52 @@
+<script type="module">
+  import * as cases from "./cases/index.js";
+
+  // Select
+  const tool = document.createElement("div");
+  tool.style.display = "flex";
+  tool.style.gap = "0.5em";
+  tool.style.margin = "1em 0px";
+  document.body.append(tool);
+
+  const select = document.createElement("select");
+  select.style.height = "20px";
+  select.onchange = update;
+  for (const key of Object.keys(cases)) {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = key;
+    select.append(option);
+  }
+  tool.append(select);
+
+  const container = document.createElement("div");
+  document.body.append(container);
+
+  // Init from URL, such as ?name=portrait.
+  const initialName = new URL(location).searchParams.get("name");
+  if (cases[initialName]) select.value = initialName;
+  render();
+
+  document.onkeydown = (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.key === "ArrowLeft" && select.selectedIndex > 0) {
+      select.selectedIndex--;
+      update();
+    } else if (event.key === "ArrowRight" && select.selectedIndex < select.options.length - 1) {
+      select.selectedIndex++;
+      update();
+    }
+  };
+
+  function update() {
+    history.pushState(null, "", `?name=${select.value}`);
+    render();
+  }
+
+  async function render() {
+    container.innerHTML = "Loading…";
+    const node = await cases[select.value]();
+    container.innerHTML = "";
+    container.append(node);
+  }
+</script>
