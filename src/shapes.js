@@ -273,7 +273,7 @@ export function faceShapes(
 
   const landmarkFeatures = features.filter((shape) => shape.type !== "ellipse");
   return {
-    lobes: [...lobes],
+    lobes: [...lobes, ...features],
     placements: [...placements, ...features],
     triangles: [...triangles, ...features],
     shapes: [...outlines, ...features],
