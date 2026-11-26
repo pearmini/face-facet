@@ -146,7 +146,10 @@ export function faceShapes(
         break;
       }
       case "ellipse": {
-        const [ring] = contoursInImageSpace(region.mask, width, height);
+        // A traced mask comes back as parts, and a part as its outline followed by its holes,
+        // so the ring wanted is the first of the first.
+        const [rings] = contoursInImageSpace(region.mask, width, height);
+        const ring = rings?.[0];
         if (!ring || ring.length < 3) break;
         contours.push({type: "polygon", region: name, points: ring});
         const ellipse = fitEllipse(ring);
