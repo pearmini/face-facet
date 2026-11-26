@@ -5,13 +5,13 @@ import {renderShapes, renderSegmentation, loadImage, compare} from "../render.js
 function facetCase(file, options) {
   return async () => {
     const image = await loadImage(`./images/${file}`);
-    const {width, height, shapes, outlines, contours, segmentation} = await facet(image, options);
+    const {width, height, shapes, contours, segmentation} = await facet(image, options);
     const trace = {width, height, random: randomLcg(42), filled: false};
     return compare([
       image,
       renderSegmentation(segmentation),
       renderShapes(contours, {...trace, strokeWidth: 4}),
-      renderShapes(outlines, trace),
+      renderShapes(shapes, trace),
       renderShapes(shapes, {width, height, random: randomLcg(42)}),
     ]);
   };
