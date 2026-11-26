@@ -4,7 +4,7 @@ import {decompose} from "./decompose.js";
 import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
 import {bestCover} from "./cover.js";
 import {simplifyTo} from "./simplify.js";
-import {triangulate} from "./triangulate.js";
+import {openCuts, triangulate} from "./triangulate.js";
 
 function openRing(ring) {
   const [fx, fy] = ring[0];
@@ -46,32 +46,34 @@ function featureOutline(shape) {
 // The outline for a lobe: the most points it may use, so long as it keeps off everything
 // already placed.
 //
-// Up to the ceiling the most is wanted, not the fewest. Three points and four both clearing
-// means four is free, and four is the better likeness — the fewest that merely fits is a
-// poorer shape for no gain.
+// Up to the ceiling more points are wanted, but only while they earn their place. A corner
+// that adds almost nothing to what the shape covers still shows up once the shape is cut into
+// triangles: it becomes a splinter beside a proper one. So among the counts that clear, the
+// fewest that covers within `gain` of the best is taken — four points when the fourth is worth
+// having, three when it is not.
 //
 // Past the ceiling the reasoning turns around. Those points are being spent to escape a
 // collision rather than to flatter the shape, so the first count that fits is taken and no
 // more. The masks behind these regions are disjoint, so an overlap is only ever something
 // simplification introduced, and every point added moves the outline back towards a boundary
 // that cannot overlap — there is always some count that works.
-function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance}) {
+function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
   const clears = (points) => overlapArea(points, placed) <= polygonArea(points) * tolerance;
-  let last = -1;
-  let within = null;
+  const fits = [];
   for (let count = floor; count <= ceiling; count++) {
     // Within the ceiling the corners are chosen for how much of the region they cover, which
     // is what the shape is for. Past it they are chosen by simplification, since those points
     // are being spent to dodge a neighbour and the count climbs out of reach of a search.
     const candidate = bestCover(ring, count);
-    // Douglas-Peucker drops points in jumps, so asking for one more often returns the same
-    // ring; there is nothing to retest when it does.
-    if (candidate.length < 3 || candidate.length === last) continue;
-    last = candidate.length;
-    if (clears(candidate)) within = candidate;
+    if (candidate.points.length < 3) continue;
+    if (clears(candidate.points)) fits.push(candidate);
   }
-  if (within) return within;
+  if (fits.length) {
+    const most = Math.max(...fits.map((d) => d.covered));
+    return fits.find((d) => d.covered >= most - gain).points;
+  }
 
+  let last = -1;
   let fallback = null;
   for (let count = ceiling + 1; count <= limit; count++) {
     const candidate = simplifyTo(ring, count);
@@ -83,16 +85,18 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance}) {
   return fallback ?? simplifyTo(ring, ceiling);
 }
 
-
 // floor and ceiling are the fewest and the most points a shape may be drawn with, and within
 // that range the most is taken. A shape that cannot clear its neighbours anywhere in it is
 // given more, up to limit, and then only as few as it takes. solidity is
 // how close to convex a lobe has to stay as a region is split into them: at 1 the lobes are
 // strictly convex and there are many, and lower leaves fewer and looser. tolerance is the share
-// of its own area a region may overlap before that counts as a collision.
+// of its own area a region may overlap before that counts as a collision. gain is how much
+// more of a region a corner must cover to be worth taking; below it the plainer shape wins.
+// slice is how wide a gap opens between the triangles a shape is cut into, as a fraction of
+// the smaller side of the image; the shape's own outline is left alone.
 //
 // inset pulls every region edge in by that many mask pixels before it is traced.
-export function faceShapes(regions, {width, height, floor = 3, ceiling = 4, limit = 24, solidity = 0.65, tolerance = 0.005, inset = 0} = {}) {
+export function faceShapes(regions, {width, height, floor = 3, ceiling = 4, limit = 24, solidity = 0.65, tolerance = 0.005, gain = 0.04, slice = 0.024, inset = 0} = {}) {
   const features = [];
   const outlines = [];
   const contours = [];
@@ -162,7 +166,7 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 4, limi
   parts.sort((a, b) => a.area - b.area);
 
   for (const part of parts) {
-    const polygon = fewestPoints(part.ring, placed, {floor, ceiling, limit, tolerance});
+    const polygon = fewestPoints(part.ring, placed, {floor, ceiling, limit, tolerance, gain});
     if (!polygon || polygon.length < 3) continue;
     placed.push(polygon);
     outlines.push({type: "polygon", region: part.name, feature: false, points: polygon});
@@ -173,7 +177,7 @@ export function faceShapes(regions, {width, height, floor = 3, ceiling = 4, limi
         type: "polygon",
         region: part.name,
         feature: false,
-        points: triangle.map((i) => polygon[i]),
+        points: openCuts(triangle, polygon, slice * Math.min(width, height)),
       });
     }
   }

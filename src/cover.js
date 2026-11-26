@@ -58,11 +58,14 @@ function probes(ring) {
 // Scored on the area it covers less the area it spills, so a shape is not rewarded for
 // swallowing ground that was never its own. Only worth doing while the count is small enough
 // that the choices can all be tried, which is where simplification is at its worst anyway.
+//
+// Returns how much of the region it covers along with the corners, so a caller can tell
+// whether another corner would be worth taking.
 export function bestCover(ring, count) {
   const pool = simplifyTo(ring, POOL);
-  if (pool.length <= count) return pool;
+  if (pool.length <= count) return {points: pool, covered: 1};
   const inside = probes(ring);
-  if (inside.length < 8) return simplifyTo(ring, count);
+  if (inside.length < 8) return {points: simplifyTo(ring, count), covered: 1};
   const weight = polygonArea(ring) / inside.length;
 
   let best = null;
@@ -76,7 +79,7 @@ export function bestCover(ring, count) {
       for (const p of inside) if (contains(polygon, p)) covered++;
       // Equivalent to the least disagreement between the shape and the region.
       const score = 2 * covered * weight - area;
-      if (!best || score > best.score) best = {score, polygon};
+      if (!best || score > best.score) best = {score, points: polygon, covered: covered / inside.length};
       return;
     }
     // Leave room for the corners still to be picked.
@@ -87,5 +90,5 @@ export function bestCover(ring, count) {
   };
   walk(0, 0);
 
-  return best?.polygon ?? simplifyTo(ring, count);
+  return best ?? {points: simplifyTo(ring, count), covered: 1};
 }

@@ -208,3 +208,61 @@ export function mergeTriangles(triangles, {random, rate = 0}) {
 
   return [...alive].map((i) => polygons[i]);
 }
+
+// Pulls a triangle back from the cuts that made it, leaving the edges it inherited from the
+// shape's own outline exactly where they are.
+//
+// So the silhouette stays whole and gaps appear only along the cuts, which is what a shape
+// broken into facets looks like. Which edges are cuts is known rather than guessed: the
+// triangles are indices into the shape, so an edge between neighbouring indices came from the
+// outline and any other was a cut.
+//
+// Both triangles either side of a cut pull back by half, so the gap between them is the whole.
+export function openCuts(triangle, polygon, distance) {
+  const points = triangle.map((i) => polygon[i]);
+  if (!(distance > 0)) return points;
+  const n = polygon.length;
+  const onOutline = triangle.map((a, k) => {
+    const b = triangle[(k + 1) % 3];
+    return (a + 1) % n === b || (b + 1) % n === a;
+  });
+  if (onOutline.every(Boolean)) return points;
+
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of points) {
+    cx += x;
+    cy += y;
+  }
+  cx /= 3;
+  cy /= 3;
+
+  const lines = points.map((a, k) => {
+    const b = points[(k + 1) % 3];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const length = Math.hypot(dx, dy) || 1;
+    let nx = -dy / length;
+    let ny = dx / length;
+    if ((cx - a[0]) * nx + (cy - a[1]) * ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const d = onOutline[k] ? 0 : distance / 2;
+    return {x: a[0] + nx * d, y: a[1] + ny * d, dx, dy};
+  });
+
+  const out = [];
+  for (let k = 0; k < 3; k++) {
+    const p = lines[(k + 2) % 3];
+    const q = lines[k];
+    const den = p.dx * q.dy - p.dy * q.dx;
+    if (Math.abs(den) < 1e-9) {
+      out.push([q.x, q.y]);
+      continue;
+    }
+    const t = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / den;
+    out.push([p.x + p.dx * t, p.y + p.dy * t]);
+  }
+  return out;
+}

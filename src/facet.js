@@ -11,6 +11,8 @@ export async function facet(
     limit = 24,
     solidity = 0.65,
     tolerance = 0.005,
+    gain = 0.04,
+    slice = 0.024,
     inset = 0,
   } = {},
 ) {
@@ -30,6 +32,8 @@ export async function facet(
     limit,
     solidity,
     tolerance,
+    gain,
+    slice,
     inset,
   });
   return {width, height, shapes, lobes, triangles, contours, segmentation, landmarks};
