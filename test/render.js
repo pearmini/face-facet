@@ -1,5 +1,6 @@
 import {schemeObservable10} from "d3-scale-chromatic";
 import {create} from "d3-selection";
+import rough from "roughjs";
 
 const [blue, yellow, coral, teal, green, pink, purple, lightBlue, brown] = schemeObservable10;
 
@@ -123,7 +124,10 @@ export function compare(nodes, {width = 320} = {}) {
     .style("gap", "12px")
     .style("align-items", "flex-start");
   for (const node of nodes) {
-    row.append(() => node).style("width", `${width}px`).style("height", "auto");
+    row
+      .append(() => node)
+      .style("width", `${width}px`)
+      .style("height", "auto");
   }
   return row.node();
 }
@@ -136,4 +140,50 @@ export function loadImage(src) {
     img.onerror = reject;
     img.src = src;
   });
+}
+
+// The same shapes drawn as if by hand.
+//
+// Rough.js redraws each outline as a few overshooting strokes and fills it with hatching, so
+// the geometry stays exactly where it was put and only the mark changes. A seeded roughness
+// keeps it the same from one run to the next, the way the rest of the pipeline is.
+export function renderRough(shapes, {width = 400, height = 400, random, background = "black", seed = 42} = {}) {
+  const svg = create("svg")
+    .attr("xmlns", "http://www.w3.org/2000/svg")
+    .attr("width", width)
+    .attr("height", height)
+    .attr("viewBox", `0 0 ${width} ${height}`);
+
+  svg.append("rect").attr("width", width).attr("height", height).attr("fill", background);
+
+  const sketch = rough.svg(svg.node());
+  shapes.forEach((shape, i) => {
+    const color = random ? colorOf(shape, random) : (regionColors[shape.region] ?? "#0000FF");
+    const style = {
+      stroke: color,
+      strokeWidth: 2,
+      fill: color,
+      fillStyle: "hachure",
+      hachureGap: 6,
+      fillWeight: 2,
+      roughness: 1.4,
+      bowing: 1,
+      // A seed per shape rather than per drawing, so adding one shape does not redraw the rest.
+      seed: seed + i * 977,
+    };
+    const node =
+      shape.type === "circle"
+        ? sketch.circle(shape.cx, shape.cy, shape.radius * 2, style)
+        : shape.type === "ellipse"
+          ? sketch.ellipse(shape.cx, shape.cy, shape.rx * 2, shape.ry * 2, style)
+          : sketch.polygon(shape.points, style);
+    // Rough draws an ellipse axis-aligned, so the tilt goes on afterwards.
+    if (shape.type === "ellipse" && shape.rotate) {
+      node.setAttribute("transform", `rotate(${(shape.rotate * 180) / Math.PI} ${shape.cx} ${shape.cy})`);
+    }
+    node.setAttribute("data-region", shape.region);
+    svg.node().appendChild(node);
+  });
+
+  return svg.node();
 }
