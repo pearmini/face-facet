@@ -1,38 +1,36 @@
 import {schemeObservable10} from "d3-scale-chromatic";
+import {scaleOrdinal} from "d3-scale";
 import {create} from "d3-selection";
 import rough from "roughjs";
-
-const [blue, yellow, coral, teal, green, pink, purple, lightBlue, brown] = schemeObservable10;
 
 // The ground the washes are laid on. Paper rather than black, because they multiply against
 // it and black would simply swallow them; every other panel stays dark.
 const PAPER = "#fbf8f1";
 
-const regionColors = {
-  leftIris: green,
-  rightIris: green,
-  nose: coral,
-  mouth: coral,
-  leftEar: yellow,
-  rightEar: yellow,
-  skin: lightBlue,
-  hair: purple,
-  hat: pink,
-  neck: teal,
-  cloth: blue,
-  leftBrow: brown,
-  rightBrow: brown,
-};
+// A left and a right are the same feature seen twice, so the side is dropped before the
+// colour is looked up and a pair comes out one colour. Handles both spellings a region arrives
+// in: the camel case this library emits, and the l_/r_ the segmenter labels with.
+function feature(region = "") {
+  return region
+    .replace(/^[lr]_/, "")
+    .replace(/^(left|right)(?=[A-Z])/, "")
+    .toLowerCase();
+}
 
-function colorOf(shape, random) {
-  return regionColors[shape.region] ?? schemeObservable10[Math.floor(random() * schemeObservable10.length)];
+// Colour by feature, assigned in the order the features first appear. An ordinal scale rather
+// than a table: nothing has to be listed, a region the segmenter invents still gets a colour,
+// and every panel calls in the same order so they all agree.
+const color = scaleOrdinal(schemeObservable10);
+
+function colorOf(shape) {
+  return color(feature(shape.region));
 }
 
 // Filled shapes carry no stroke: the gaps between them are in the geometry, so drawing a seam
 // on top as well would double the separation and eat into every shape.
 export function renderShapes(
   shapes,
-  {width = 400, height = 400, random, background = "black", filled = true, strokeWidth = 9} = {},
+  {width = 400, height = 400, background = "black", filled = true, strokeWidth = 9} = {},
 ) {
   const svg = create("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
@@ -43,7 +41,7 @@ export function renderShapes(
   svg.append("rect").attr("width", width).attr("height", height).attr("fill", background);
 
   for (const shape of shapes) {
-    const color = random ? colorOf(shape, random) : (regionColors[shape.region] ?? "#0000FF");
+    const color = colorOf(shape);
     const node =
       shape.type === "circle"
         ? svg.append("circle").attr("cx", shape.cx).attr("cy", shape.cy).attr("r", shape.radius)
@@ -157,7 +155,7 @@ export function loadImage(src) {
 // Rough.js redraws each outline as a few overshooting strokes and fills it with hatching, so
 // the geometry stays exactly where it was put and only the mark changes. A seeded roughness
 // keeps it the same from one run to the next, the way the rest of the pipeline is.
-export function renderRough(shapes, {width = 400, height = 400, random, background = "black", seed = 42} = {}) {
+export function renderRough(shapes, {width = 400, height = 400, background = "black", seed = 42} = {}) {
   const svg = create("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
     .attr("width", width)
@@ -168,7 +166,7 @@ export function renderRough(shapes, {width = 400, height = 400, random, backgrou
 
   const sketch = rough.svg(svg.node());
   shapes.forEach((shape, i) => {
-    const color = random ? colorOf(shape, random) : (regionColors[shape.region] ?? "#0000FF");
+    const color = colorOf(shape);
     const style = {
       stroke: color,
       strokeWidth: 2,
@@ -230,7 +228,7 @@ function areaOf(shape) {
 // within one. On a white ground: black would simply swallow them.
 export function renderWatercolor(
   shapes,
-  {width = 400, height = 400, random, background = PAPER, wobble = 18, grain = 0.08, strokeWidth = 3.5} = {},
+  {width = 400, height = 400, background = PAPER, wobble = 18, grain = 0.08, strokeWidth = 3.5} = {},
 ) {
   const mark = `wc${brushCount++}`;
   const svg = create("svg")
@@ -253,7 +251,7 @@ export function renderWatercolor(
   );
 
   shapes.forEach((shape, i) => {
-    const color = random ? colorOf(shape, random) : (regionColors[shape.region] ?? "#0000FF");
+    const color = colorOf(shape);
     // A big wash wanders further than a small one, so the iris does not ripple like a coat.
     const reach = Math.max(2, Math.min(wobble, Math.sqrt(areaOf(shape)) / 9));
     const wash = defs.append("filter").attr("id", `${mark}-wash${i}`);

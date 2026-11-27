@@ -1,4 +1,3 @@
-import {randomLcg} from "d3-random";
 import {facet} from "../../src/index.js";
 import {renderShapes, renderRough, renderWatercolor, renderSegmentation, loadImage, compare} from "../render.js";
 
@@ -6,7 +5,7 @@ function facetCase(file, options) {
   const run = async () => {
     const image = await loadImage(`./images/${file}`);
     const {width, height, shapes, lobes, placements, triangles, contours, segmentation} = await facet(image, options);
-    const trace = {width, height, random: randomLcg(42), filled: false};
+    const trace = {width, height, filled: false};
     return compare([
       image,
       renderSegmentation(segmentation),
@@ -15,11 +14,11 @@ function facetCase(file, options) {
       // Where each shape stood before it gave way to its neighbours, beside where it ended up.
       renderShapes(placements, {...trace, strokeWidth: 4}),
       renderShapes(shapes, trace),
-      renderShapes(triangles, {width, height, random: randomLcg(42)}),
+      renderShapes(triangles, {width, height}),
       // The same pieces drawn by hand rather than by ruler.
-      renderRough(triangles, {width, height, random: randomLcg(42)}),
+      renderRough(triangles, {width, height}),
       // And as paint, where a wet edge dries wobbly and two washes deepen where they meet.
-      renderWatercolor(triangles, {width, height, random: randomLcg(42)}),
+      renderWatercolor(triangles, {width, height}),
     ]);
   };
   // Named so a script driving the page can load the same photo the case does.
