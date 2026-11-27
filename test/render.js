@@ -76,10 +76,13 @@ export function renderShapes(
           : svg.append("polygon").attr("points", shape.points.map((p) => p.join(",")).join(" "));
     // Only the facets are seamed: they tile against one another, while the features stand
     // alone with clearance already around them.
+    // A shape with a thickness is a ring rather than an area, so it is drawn as its own
+    // band and whatever sits behind it shows through the middle.
+    const band = shape.thickness;
     node
-      .attr("fill", filled ? fill : "none")
-      .attr("stroke", filled ? "none" : fill)
-      .attr("stroke-width", filled ? 0 : strokeWidth)
+      .attr("fill", band ? "none" : filled ? fill : "none")
+      .attr("stroke", band ? fill : filled ? "none" : fill)
+      .attr("stroke-width", band ?? (filled ? 0 : strokeWidth))
       .attr("stroke-linejoin", "round")
       .attr("data-region", shape.region);
   }
@@ -215,8 +218,9 @@ export function renderRough(shapes, {width = 400, height = 400, background = "bl
     const fill = colorOf(shape);
     const style = {
       stroke: fill,
-      strokeWidth: 2,
-      fill,
+      strokeWidth: shape.thickness ?? 2,
+      // A ring has no inside to hatch; it is the band itself.
+      fill: shape.thickness ? "none" : fill,
       fillStyle: "hachure",
       hachureGap: 6,
       fillWeight: 2,
@@ -333,9 +337,9 @@ export function renderWatercolor(
           : group.append("polygon").attr("points", shape.points.map((p) => p.join(",")).join(" "));
 
     node
-      .attr("fill", fill)
+      .attr("fill", shape.thickness ? "none" : fill)
       .attr("stroke", fill)
-      .attr("stroke-width", strokeWidth)
+      .attr("stroke-width", shape.thickness ?? strokeWidth)
       .attr("stroke-linejoin", "round")
       .attr("filter", `url(#${mark}-wash${i})`)
       .attr("data-region", shape.region);

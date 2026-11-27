@@ -159,23 +159,33 @@ export function faceShapes(
         break;
       }
       case "ellipse": {
-        // A traced mask comes back as parts, and a part as its outline followed by its holes,
-        // so the ring wanted is the first of the first.
-        const [rings] = contoursInImageSpace(region.mask, width, height);
-        const ring = rings?.[0];
-        if (!ring || ring.length < 3) break;
-        contours.push({type: "polygon", region: name, points: ring});
-        const ellipse = fitEllipse(ring);
-        features.push({
-          type: "ellipse",
-          region: name,
-          feature: true,
-          cx: ellipse.cx,
-          cy: ellipse.cy,
-          rx: ellipse.rx * 0.8,
-          ry: ellipse.ry * 0.8,
-          rotate: ellipse.rotate,
-        });
+        // Every part the mask traces, not only the first: an ear is one part, a pair of
+        // glasses is two lenses under a single label. A part comes back as its outline
+        // followed by its holes, so the ring wanted is the first of each.
+        const parts = contoursInImageSpace(region.mask, width, height).filter((rings) => rings?.[0]?.length >= 3);
+        // Speckle in the mask traces as its own part and fits its own shape — a pair of
+        // glasses came back as two lenses and a dot a pixel across. Anything this much smaller
+        // than the biggest part of the same region is not a part of it.
+        const biggest = Math.max(...parts.map((rings) => polygonArea(rings[0])), 0);
+        for (const rings of parts) {
+          const ring = rings[0];
+          if (polygonArea(ring) < biggest * 0.05) continue;
+          contours.push({type: "polygon", region: name, points: ring});
+          const ellipse = fitEllipse(ring);
+          features.push({
+            type: "ellipse",
+            region: name,
+            feature: true,
+            cx: ellipse.cx,
+            cy: ellipse.cy,
+            rx: ellipse.rx * 0.8,
+            ry: ellipse.ry * 0.8,
+            rotate: ellipse.rotate,
+            // A hollow shape is a ring of this width, not a disc: the lens is the frame and
+            // the eye shows through it. Geometry rather than an instruction to a renderer.
+            ...(region.hollow ? {thickness: Math.max(2, Math.min(ellipse.rx, ellipse.ry) * 0.8 * 0.22)} : null),
+          });
+        }
         break;
       }
     }

@@ -48,6 +48,30 @@ function irisRadius(lm, centerIndex, connections, w, h) {
   return radius;
 }
 
+// The bridge of the nose, where a pair of glasses is cut in two.
+const BRIDGE = 168;
+
+// Halves a mask down a vertical line, as two masks of the same size with everything on the
+// wrong side of the line erased.
+//
+// Glasses arrive under one label and trace as one part, because the bridge joins the lenses,
+// so a shape fitted to the mask is a single ellipse lying across the whole face. Cutting the
+// mask first is what makes them a pair.
+function splitMask(mask, atX) {
+  const make = (keep) => {
+    const data = new Uint8Array(mask.data.length);
+    for (let y = 0; y < mask.height; y++) {
+      for (let x = 0; x < mask.width; x++) {
+        if (!keep(x)) continue;
+        const i = (y * mask.width + x) * (mask.channels ?? 1);
+        for (let c = 0; c < (mask.channels ?? 1); c++) data[i + c] = mask.data[i + c];
+      }
+    }
+    return {width: mask.width, height: mask.height, data, channels: mask.channels ?? 1};
+  };
+  return [make((x) => x < atX), make((x) => x >= atX)];
+}
+
 function extractMask(segmentation, label) {
   const seg = segmentation.find((s) => s.label === label);
   return seg ? seg.mask : null;
@@ -74,6 +98,17 @@ export function faceRegions(landmarks, segmentation, irisConnections, {width, he
     const [rcx, rcy] = landmarkPx(landmarks, IRIS_RIGHT_CENTER, width, height);
     const rr = irisRadius(landmarks, IRIS_RIGHT_CENTER, rightIrisConns, width, height);
     regions.rightIris = {type: "circle", cx: rcx, cy: rcy, radius: rr};
+  }
+
+  // Glasses before the nose and the mouth, so those are drawn over the frames rather than
+  // hidden behind them. Cut at the bridge so each lens gets its own shape, and hollow,
+  // because a filled lens puts out the eye behind it.
+  const glasses = segmentation && extractMask(segmentation, "eye_g");
+  if (glasses) {
+    const bridge = landmarks[BRIDGE] ?? landmarks[6];
+    const [left, right] = splitMask(glasses, (bridge?.x ?? 0.5) * glasses.width);
+    regions.leftGlass = {type: "ellipse", mask: left, hollow: true};
+    regions.rightGlass = {type: "ellipse", mask: right, hollow: true};
   }
 
   // Nose

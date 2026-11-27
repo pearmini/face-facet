@@ -58,10 +58,22 @@ try {
       const image = await loadImage(`./images/${file}`);
       const result = await facet(image, options ? JSON.parse(options) : cases[name].options);
       const {width, height} = result;
-      const keep = (list) => list.map(({type, region, feature, points, cx, cy, rx, ry, radius, rotate}) =>
-        Object.fromEntries(Object.entries({type, region, feature, points, cx, cy, rx, ry, radius, rotate})
-          .filter(([, v]) => v !== undefined)));
-      return {width, height, lobes: keep(result.lobes), placements: keep(result.placements), shapes: keep(result.shapes), triangles: keep(result.triangles)};
+      const keep = (list) =>
+        list.map(({type, region, feature, points, cx, cy, rx, ry, radius, rotate, thickness}) =>
+          Object.fromEntries(
+            Object.entries({type, region, feature, points, cx, cy, rx, ry, radius, rotate, thickness}).filter(
+              ([, v]) => v !== undefined,
+            ),
+          ),
+        );
+      return {
+        width,
+        height,
+        lobes: keep(result.lobes),
+        placements: keep(result.placements),
+        shapes: keep(result.shapes),
+        triangles: keep(result.triangles),
+      };
     },
     [name, options, "/@fs" + join(root, "src/index.js")],
   );
