@@ -1,6 +1,10 @@
 <script type="module">
   import * as cases from "./cases/index.js";
 
+  // The panels are laid out against the window width, so the page gives them all of it.
+  document.body.style.margin = "0";
+  document.body.style.padding = "0 8px";
+
   // Select
   const tool = document.createElement("div");
   tool.style.display = "flex";

@@ -4,6 +4,10 @@ import rough from "roughjs";
 
 const [blue, yellow, coral, teal, green, pink, purple, lightBlue, brown] = schemeObservable10;
 
+// The ground the washes are laid on. Paper rather than black, because they multiply against
+// it and black would simply swallow them; every other panel stays dark.
+const PAPER = "#fbf8f1";
+
 const regionColors = {
   leftIris: green,
   rightIris: green,
@@ -115,21 +119,27 @@ export function renderSegmentation(segmentation) {
   return canvas;
 }
 
-// Lays out the panels at one display width, wrapping to the next row when they run out of
-// space, so the panels can be large enough to judge without the page deciding how many fit.
-export function compare(nodes, {width = 320} = {}) {
-  const row = create("div")
-    .style("display", "flex")
-    .style("flex-wrap", "wrap")
+// Lays out the panels a fixed number to a row, so the same step lands in the same column on
+// every case and the page reads down as well as across.
+//
+// The row is as wide as the window and the columns share it, rather than each panel being a
+// set number of pixels: a fixed width either overflows the screen on a narrow window or wastes
+// a wide one, and the panels only have to be comparable with each other, not a certain size.
+export function compare(nodes, {columns = 5} = {}) {
+  const grid = create("div")
+    .style("display", "grid")
+    .style("grid-template-columns", `repeat(${columns}, minmax(0, 1fr))`)
     .style("gap", "12px")
-    .style("align-items", "flex-start");
+    .style("width", "100%")
+    .style("box-sizing", "border-box")
+    .style("align-items", "start");
   for (const node of nodes) {
-    row
+    grid
       .append(() => node)
-      .style("width", `${width}px`)
+      .style("width", "100%")
       .style("height", "auto");
   }
-  return row.node();
+  return grid.node();
 }
 
 export function loadImage(src) {
@@ -183,6 +193,101 @@ export function renderRough(shapes, {width = 400, height = 400, random, backgrou
     }
     node.setAttribute("data-region", shape.region);
     svg.node().appendChild(node);
+  });
+
+  return svg.node();
+}
+
+// Unique within the page, so two panels do not share a filter.
+let brushCount = 0;
+
+function areaOf(shape) {
+  if (shape.type === "circle") return Math.PI * shape.radius * shape.radius;
+  if (shape.type === "ellipse") return Math.PI * shape.rx * shape.ry;
+  let sum = 0;
+  const p = shape.points;
+  for (let i = 0, n = p.length; i < n; i++) {
+    const [x0, y0] = p[i];
+    const [x1, y1] = p[(i + 1) % n];
+    sum += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(sum / 2);
+}
+
+// The same shapes as washes of paint, after Veltman's watercolor.
+//
+// Three things make the mark. Fractal noise displaces the outline, so a ruled edge comes out
+// as a wandering one; a blur thrown through a very steep alpha curve turns that wandering blur
+// back into a hard edge, which is the line a wet edge dries at; and a second, finer noise is
+// multiplied over the result as the grain of the paper taking pigment unevenly.
+//
+// The notebook this follows got its wobble for free, because it was drawing coastlines. A
+// polygon has none, so blurring and thresholding one only rounds its corners — the displacement
+// is what this needed and that did not.
+//
+// Every wash multiplies, so where two overlap the colour deepens the way two passes of paint
+// would, and each shape is its own group because multiply applies between groups and not
+// within one. On a white ground: black would simply swallow them.
+export function renderWatercolor(
+  shapes,
+  {width = 400, height = 400, random, background = PAPER, wobble = 18, grain = 0.08, strokeWidth = 3.5} = {},
+) {
+  const mark = `wc${brushCount++}`;
+  const svg = create("svg")
+    .attr("xmlns", "http://www.w3.org/2000/svg")
+    .attr("width", width)
+    .attr("height", height)
+    .attr("viewBox", `0 0 ${width} ${height}`);
+
+  const defs = svg.append("defs");
+  svg.append("rect").attr("width", width).attr("height", height).attr("fill", background);
+
+  // Room for the paint to spread past the shape it came from, or the filter clips it square.
+  const room = {x: "-40%", y: "-40%", width: "180%", height: "180%"};
+  const paper = defs.append("filter").attr("id", `${mark}-paper`);
+  Object.entries(room).forEach(([k, v]) => paper.attr(k, v));
+  paper.html(
+    `<feTurbulence type="fractalNoise" baseFrequency="${grain}" numOctaves="2"></feTurbulence>
+     <feColorMatrix values="0 0 0 0 0, 0 0 0 0 0, 0 0 0 0 0, 0 0 0 -0.15 1.03" result="texture"></feColorMatrix>
+     <feComposite in="SourceGraphic" in2="texture" operator="in"></feComposite>`,
+  );
+
+  shapes.forEach((shape, i) => {
+    const color = random ? colorOf(shape, random) : (regionColors[shape.region] ?? "#0000FF");
+    // A big wash wanders further than a small one, so the iris does not ripple like a coat.
+    const reach = Math.max(2, Math.min(wobble, Math.sqrt(areaOf(shape)) / 9));
+    const wash = defs.append("filter").attr("id", `${mark}-wash${i}`);
+    Object.entries(room).forEach(([k, v]) => wash.attr(k, v));
+    wash.html(
+      `<feTurbulence type="fractalNoise" baseFrequency="0.01" numOctaves="4" seed="${i * 7 + 3}" result="noise"></feTurbulence>
+       <feDisplacementMap in="SourceGraphic" in2="noise" scale="${reach}" xChannelSelector="R" yChannelSelector="G" result="edge"></feDisplacementMap>
+       <feGaussianBlur in="edge" stdDeviation="${reach / 3}" result="blur"></feGaussianBlur>
+       <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 19 -9" result="threshold"></feColorMatrix>
+       <feComposite in="edge" in2="threshold" operator="atop"></feComposite>`,
+    );
+
+    const group = svg.append("g").attr("filter", `url(#${mark}-paper)`).style("mix-blend-mode", "multiply");
+
+    const node =
+      shape.type === "circle"
+        ? group.append("circle").attr("cx", shape.cx).attr("cy", shape.cy).attr("r", shape.radius)
+        : shape.type === "ellipse"
+          ? group
+              .append("ellipse")
+              .attr("cx", shape.cx)
+              .attr("cy", shape.cy)
+              .attr("rx", shape.rx)
+              .attr("ry", shape.ry)
+              .attr("transform", `rotate(${(shape.rotate * 180) / Math.PI} ${shape.cx} ${shape.cy})`)
+          : group.append("polygon").attr("points", shape.points.map((p) => p.join(",")).join(" "));
+
+    node
+      .attr("fill", color)
+      .attr("stroke", color)
+      .attr("stroke-width", strokeWidth)
+      .attr("stroke-linejoin", "round")
+      .attr("filter", `url(#${mark}-wash${i})`)
+      .attr("data-region", shape.region);
   });
 
   return svg.node();
