@@ -17,15 +17,6 @@ function feature(region = "") {
     .toLowerCase();
 }
 
-// Mondrian's palette: the three primaries he allowed himself, with the off-white and black
-// that carry most of a De Stijl canvas, and the grey he painted planes in alongside them.
-// The white is a shade lighter than the ground it sits on, so a white area still reads as an
-// area rather than as a hole in the picture.
-export const schemeMondrian = ["#d40920", "#1356a2", "#f7d842", "#faf8f2", "#141414", "#b3b0a7"];
-
-// The canvas a De Stijl picture is painted on, rather than the white painted onto it.
-export const LINEN = "#e7e3d8";
-
 // The frame a panel draws into. `pad` widens the view around the picture without moving
 // anything in it, so a shape that runs to the edge — a coat does, every time — keeps its
 // stroke, its hatching and its wet edge instead of having them cut off at the border.
@@ -52,16 +43,7 @@ function colorOf(shape, scheme = color) {
 // on top as well would double the separation and eat into every shape.
 export function renderShapes(
   shapes,
-  {
-    width = 400,
-    height = 400,
-    background = "black",
-    filled = true,
-    strokeWidth = 9,
-    scheme = color,
-    outline = null,
-    pad = 0,
-  } = {},
+  {width = 400, height = 400, background = "black", filled = true, strokeWidth = 9, scheme = color, pad = 0} = {},
 ) {
   const view = frame(width, height, pad);
   const svg = create("svg")
@@ -94,14 +76,10 @@ export function renderShapes(
           : svg.append("polygon").attr("points", shape.points.map((p) => p.join(",")).join(" "));
     // Only the facets are seamed: they tile against one another, while the features stand
     // alone with clearance already around them.
-    // A filled shape carries no stroke by default: the gaps are already in the geometry and a
-    // seam drawn on top would double them. `outline` is for a style that wants one anyway —
-    // De Stijl is black rules before it is anything else, and they are what holds a white
-    // area apart from the canvas behind it.
     node
       .attr("fill", filled ? fill : "none")
-      .attr("stroke", filled ? (outline ?? "none") : fill)
-      .attr("stroke-width", filled && !outline ? 0 : strokeWidth)
+      .attr("stroke", filled ? "none" : fill)
+      .attr("stroke-width", filled ? 0 : strokeWidth)
       .attr("stroke-linejoin", "round")
       .attr("data-region", shape.region);
   }
@@ -169,6 +147,13 @@ function gcd(a, b) {
   return b ? gcd(b, a % b) : a;
 }
 
+// Row lengths for `count` panels laid `per` to a row, the last row short if it has to be.
+function chunks(count, per) {
+  const rows = [];
+  for (let left = count; left > 0; left -= per) rows.push(Math.min(per, left));
+  return rows.length ? rows : [per];
+}
+
 // Lays the panels out in rows of the given lengths, each row filling the width.
 //
 // A grid of as many columns as every row divides into, with each panel spanning its share, so
@@ -176,9 +161,8 @@ function gcd(a, b) {
 // Shares of the window rather than a set number of pixels, since a fixed width either
 // overflows a narrow window or wastes a wide one.
 //
-// By default the last four go on a row of their own — those are the drawn ones, worth seeing
-// large — and everything before them shares the row above.
-export function compare(nodes, {rows = [Math.max(1, nodes.length - 4), 4], gap = 12} = {}) {
+// By default three to a row, which for nine panels is a square.
+export function compare(nodes, {rows = chunks(nodes.length, 3), gap = 12} = {}) {
   const columns = rows.reduce((a, b) => (a * b) / gcd(a, b), 1);
   const grid = create("div")
     .style("display", "grid")
@@ -186,6 +170,8 @@ export function compare(nodes, {rows = [Math.max(1, nodes.length - 4), 4], gap =
     .style("gap", `${gap}px`)
     .style("width", "100%")
     .style("box-sizing", "border-box")
+    // So the bottom row has air under it rather than sitting against the edge of the page.
+    .style("margin-bottom", `${gap * 2}px`)
     .style("align-items", "start");
 
   const spans = rows.flatMap((count) => Array.from({length: count}, () => columns / count));
