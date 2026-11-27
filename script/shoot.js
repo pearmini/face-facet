@@ -61,7 +61,7 @@ try {
       const keep = (list) => list.map(({type, region, feature, points, cx, cy, rx, ry, radius, rotate}) =>
         Object.fromEntries(Object.entries({type, region, feature, points, cx, cy, rx, ry, radius, rotate})
           .filter(([, v]) => v !== undefined)));
-      return {width, height, lobes: keep(result.lobes), placements: keep(result.placements), shapes: keep(result.shapes)};
+      return {width, height, lobes: keep(result.lobes), placements: keep(result.placements), shapes: keep(result.shapes), triangles: keep(result.triangles)};
     },
     [name, options, "/@fs" + join(root, "src/index.js")],
   );

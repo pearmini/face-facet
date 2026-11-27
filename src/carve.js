@@ -4,6 +4,11 @@ import {polygonArea} from "./polygon.js";
 // smaller piece is a sliver and the larger is very nearly the whole shape.
 const MIN_BALANCE = 0.4;
 
+// How much of the shape the parallel pair has to be: the shorter of the two against the longer
+// of the other two. At one the parallel sides must both be at least as long as either side
+// joining them.
+const DOMINANT = 1;
+
 // How far from parallel two sides may be and still read as a trapezoid's pair.
 const PARALLEL = (12 * Math.PI) / 180;
 
@@ -63,13 +68,31 @@ function convexRing(points) {
   return true;
 }
 
-// A trapezoid is a convex quad with a pair of sides near enough to parallel. Either pair will
-// do, and the nearer to parallel the better it reads as one.
+// A trapezoid is a convex quad whose two long sides run near enough to parallel.
+//
+// Being parallel is not enough on its own. A quad can have a pair dead parallel and still read
+// as a wedge, because the pair is not what the shape is made of: one piece of hair came out
+// with sides of 93, 89, 44 and 89, exactly parallel on the 93 and the 44, and the two sides
+// doing the work were the 89s. Beside it a neck measured 17, 108, 17 and 87 — parallel on the
+// 108 and the 87, with the other two barely there — and that one reads as a trapezoid at a
+// glance. So the parallel pair has to be the longer sides, not just a pair that happens to
+// line up.
 function trapezoid(quad) {
   if (!convexRing(quad)) return null;
   const [a, b, c, d] = quad;
-  const lean = Math.min(askew(a, b, d, c), askew(b, c, a, d));
-  return lean <= PARALLEL ? lean : null;
+  const span = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const sides = [span(a, b), span(b, c), span(c, d), span(d, a)];
+  const options = [
+    {lean: askew(a, b, d, c), pair: [sides[0], sides[2]], rest: [sides[1], sides[3]]},
+    {lean: askew(b, c, a, d), pair: [sides[1], sides[3]], rest: [sides[0], sides[2]]},
+  ];
+  let best = null;
+  for (const option of options) {
+    if (option.lean > PARALLEL) continue;
+    if (Math.min(...option.pair) < Math.max(...option.rest) * DOMINANT) continue;
+    if (best === null || option.lean < best) best = option.lean;
+  }
+  return best;
 }
 
 // How near two pieces come to being the same size: one when they match, towards nought as one
@@ -77,6 +100,11 @@ function trapezoid(quad) {
 function balance(parts) {
   const areas = parts.map((part) => polygonArea(part.points));
   if (areas.some((area) => !(area > 0))) return null;
+  // Cutting parallel to a side guarantees a quad with a parallel pair, and guarantees nothing
+  // about whether that pair is what the piece is made of. The same test the clipped pieces
+  // have to pass applies here, or the construction quietly produces the wedges it was the
+  // whole point of the test to keep out.
+  if (!parts.every((part) => part.points.length < 4 || trapezoid(part.points) !== null)) return null;
   return Math.min(...areas) / Math.max(...areas);
 }
 
