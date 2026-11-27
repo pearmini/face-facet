@@ -147,13 +147,6 @@ function gcd(a, b) {
   return b ? gcd(b, a % b) : a;
 }
 
-// Row lengths for `count` panels laid `per` to a row, the last row short if it has to be.
-function chunks(count, per) {
-  const rows = [];
-  for (let left = count; left > 0; left -= per) rows.push(Math.min(per, left));
-  return rows.length ? rows : [per];
-}
-
 // Lays the panels out in rows of the given lengths, each row filling the width.
 //
 // A grid of as many columns as every row divides into, with each panel spanning its share, so
@@ -161,8 +154,9 @@ function chunks(count, per) {
 // Shares of the window rather than a set number of pixels, since a fixed width either
 // overflows a narrow window or wastes a wide one.
 //
-// By default three to a row, which for nine panels is a square.
-export function compare(nodes, {rows = chunks(nodes.length, 3), gap = 12} = {}) {
+// By default the six panels that work the geometry out share the top row, and the three
+// drawn ones share the bottom, where being larger is worth more.
+export function compare(nodes, {rows = [6, Math.max(1, nodes.length - 6)], gap = 12} = {}) {
   const columns = rows.reduce((a, b) => (a * b) / gcd(a, b), 1);
   const grid = create("div")
     .style("display", "grid")

@@ -153,7 +153,8 @@ export function faceShapes(
         });
         break;
       }
-      case "triangle": {
+      case "triangle":
+      case "polygon": {
         features.push({type: "polygon", region: name, feature: true, points: region.points});
         break;
       }
