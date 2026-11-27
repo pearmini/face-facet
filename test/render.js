@@ -17,31 +17,69 @@ function feature(region = "") {
     .toLowerCase();
 }
 
+// Mondrian's palette: the three primaries he allowed himself, with the off-white and black
+// that carry most of a De Stijl canvas, and the grey he painted planes in alongside them.
+// The white is a shade lighter than the ground it sits on, so a white area still reads as an
+// area rather than as a hole in the picture.
+export const schemeMondrian = ["#d40920", "#1356a2", "#f7d842", "#faf8f2", "#141414", "#b3b0a7"];
+
+// The canvas a De Stijl picture is painted on, rather than the white painted onto it.
+export const LINEN = "#e7e3d8";
+
+// The frame a panel draws into. `pad` widens the view around the picture without moving
+// anything in it, so a shape that runs to the edge — a coat does, every time — keeps its
+// stroke, its hatching and its wet edge instead of having them cut off at the border.
+function frame(width, height, pad) {
+  return {
+    box: `${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`,
+    x: -pad,
+    y: -pad,
+    width: width + pad * 2,
+    height: height + pad * 2,
+  };
+}
+
 // Colour by feature, assigned in the order the features first appear. An ordinal scale rather
 // than a table: nothing has to be listed, a region the segmenter invents still gets a colour,
 // and every panel calls in the same order so they all agree.
 const color = scaleOrdinal(schemeObservable10);
 
-function colorOf(shape) {
-  return color(feature(shape.region));
+function colorOf(shape, scheme = color) {
+  return scheme(feature(shape.region));
 }
 
 // Filled shapes carry no stroke: the gaps between them are in the geometry, so drawing a seam
 // on top as well would double the separation and eat into every shape.
 export function renderShapes(
   shapes,
-  {width = 400, height = 400, background = "black", filled = true, strokeWidth = 9} = {},
+  {
+    width = 400,
+    height = 400,
+    background = "black",
+    filled = true,
+    strokeWidth = 9,
+    scheme = color,
+    outline = null,
+    pad = 0,
+  } = {},
 ) {
+  const view = frame(width, height, pad);
   const svg = create("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
-    .attr("width", width)
-    .attr("height", height)
-    .attr("viewBox", `0 0 ${width} ${height}`);
+    .attr("width", view.width)
+    .attr("height", view.height)
+    .attr("viewBox", view.box);
 
-  svg.append("rect").attr("width", width).attr("height", height).attr("fill", background);
+  svg
+    .append("rect")
+    .attr("x", view.x)
+    .attr("y", view.y)
+    .attr("width", view.width)
+    .attr("height", view.height)
+    .attr("fill", background);
 
   for (const shape of shapes) {
-    const color = colorOf(shape);
+    const fill = colorOf(shape, scheme);
     const node =
       shape.type === "circle"
         ? svg.append("circle").attr("cx", shape.cx).attr("cy", shape.cy).attr("r", shape.radius)
@@ -56,10 +94,14 @@ export function renderShapes(
           : svg.append("polygon").attr("points", shape.points.map((p) => p.join(",")).join(" "));
     // Only the facets are seamed: they tile against one another, while the features stand
     // alone with clearance already around them.
+    // A filled shape carries no stroke by default: the gaps are already in the geometry and a
+    // seam drawn on top would double them. `outline` is for a style that wants one anyway —
+    // De Stijl is black rules before it is anything else, and they are what holds a white
+    // area apart from the canvas behind it.
     node
-      .attr("fill", filled ? color : "none")
-      .attr("stroke", filled ? "none" : color)
-      .attr("stroke-width", filled ? 0 : strokeWidth)
+      .attr("fill", filled ? fill : "none")
+      .attr("stroke", filled ? (outline ?? "none") : fill)
+      .attr("stroke-width", filled && !outline ? 0 : strokeWidth)
       .attr("stroke-linejoin", "round")
       .attr("data-region", shape.region);
   }
@@ -123,20 +165,37 @@ export function renderSegmentation(segmentation) {
 // The row is as wide as the window and the columns share it, rather than each panel being a
 // set number of pixels: a fixed width either overflows the screen on a narrow window or wastes
 // a wide one, and the panels only have to be comparable with each other, not a certain size.
-export function compare(nodes, {columns = 5} = {}) {
+function gcd(a, b) {
+  return b ? gcd(b, a % b) : a;
+}
+
+// Lays the panels out in rows of the given lengths, each row filling the width.
+//
+// A grid of as many columns as every row divides into, with each panel spanning its share, so
+// rows of different lengths still come out the same width and the panels inside them differ.
+// Shares of the window rather than a set number of pixels, since a fixed width either
+// overflows a narrow window or wastes a wide one.
+//
+// By default the last four go on a row of their own — those are the drawn ones, worth seeing
+// large — and everything before them shares the row above.
+export function compare(nodes, {rows = [Math.max(1, nodes.length - 4), 4], gap = 12} = {}) {
+  const columns = rows.reduce((a, b) => (a * b) / gcd(a, b), 1);
   const grid = create("div")
     .style("display", "grid")
     .style("grid-template-columns", `repeat(${columns}, minmax(0, 1fr))`)
-    .style("gap", "12px")
+    .style("gap", `${gap}px`)
     .style("width", "100%")
     .style("box-sizing", "border-box")
     .style("align-items", "start");
-  for (const node of nodes) {
+
+  const spans = rows.flatMap((count) => Array.from({length: count}, () => columns / count));
+  nodes.forEach((node, i) => {
     grid
       .append(() => node)
+      .style("grid-column", `span ${spans[i] ?? spans[spans.length - 1]}`)
       .style("width", "100%")
       .style("height", "auto");
-  }
+  });
   return grid.node();
 }
 
@@ -155,22 +214,29 @@ export function loadImage(src) {
 // Rough.js redraws each outline as a few overshooting strokes and fills it with hatching, so
 // the geometry stays exactly where it was put and only the mark changes. A seeded roughness
 // keeps it the same from one run to the next, the way the rest of the pipeline is.
-export function renderRough(shapes, {width = 400, height = 400, background = "black", seed = 42} = {}) {
+export function renderRough(shapes, {width = 400, height = 400, background = "black", seed = 42, pad = 0} = {}) {
+  const view = frame(width, height, pad);
   const svg = create("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
-    .attr("width", width)
-    .attr("height", height)
-    .attr("viewBox", `0 0 ${width} ${height}`);
+    .attr("width", view.width)
+    .attr("height", view.height)
+    .attr("viewBox", view.box);
 
-  svg.append("rect").attr("width", width).attr("height", height).attr("fill", background);
+  svg
+    .append("rect")
+    .attr("x", view.x)
+    .attr("y", view.y)
+    .attr("width", view.width)
+    .attr("height", view.height)
+    .attr("fill", background);
 
   const sketch = rough.svg(svg.node());
   shapes.forEach((shape, i) => {
-    const color = colorOf(shape);
+    const fill = colorOf(shape);
     const style = {
-      stroke: color,
+      stroke: fill,
       strokeWidth: 2,
-      fill: color,
+      fill,
       fillStyle: "hachure",
       hachureGap: 6,
       fillWeight: 2,
@@ -228,17 +294,24 @@ function areaOf(shape) {
 // within one. On a white ground: black would simply swallow them.
 export function renderWatercolor(
   shapes,
-  {width = 400, height = 400, background = PAPER, wobble = 18, grain = 0.08, strokeWidth = 3.5} = {},
+  {width = 400, height = 400, background = PAPER, wobble = 18, grain = 0.08, strokeWidth = 3.5, pad = 0} = {},
 ) {
   const mark = `wc${brushCount++}`;
+  const view = frame(width, height, pad);
   const svg = create("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
-    .attr("width", width)
-    .attr("height", height)
-    .attr("viewBox", `0 0 ${width} ${height}`);
+    .attr("width", view.width)
+    .attr("height", view.height)
+    .attr("viewBox", view.box);
 
   const defs = svg.append("defs");
-  svg.append("rect").attr("width", width).attr("height", height).attr("fill", background);
+  svg
+    .append("rect")
+    .attr("x", view.x)
+    .attr("y", view.y)
+    .attr("width", view.width)
+    .attr("height", view.height)
+    .attr("fill", background);
 
   // Room for the paint to spread past the shape it came from, or the filter clips it square.
   const room = {x: "-40%", y: "-40%", width: "180%", height: "180%"};
@@ -251,7 +324,7 @@ export function renderWatercolor(
   );
 
   shapes.forEach((shape, i) => {
-    const color = colorOf(shape);
+    const fill = colorOf(shape);
     // A big wash wanders further than a small one, so the iris does not ripple like a coat.
     const reach = Math.max(2, Math.min(wobble, Math.sqrt(areaOf(shape)) / 9));
     const wash = defs.append("filter").attr("id", `${mark}-wash${i}`);
@@ -280,8 +353,8 @@ export function renderWatercolor(
           : group.append("polygon").attr("points", shape.points.map((p) => p.join(",")).join(" "));
 
     node
-      .attr("fill", color)
-      .attr("stroke", color)
+      .attr("fill", fill)
+      .attr("stroke", fill)
       .attr("stroke-width", strokeWidth)
       .attr("stroke-linejoin", "round")
       .attr("filter", `url(#${mark}-wash${i})`)
