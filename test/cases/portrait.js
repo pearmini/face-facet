@@ -42,3 +42,15 @@ export const portraitLongHair = facetCase("longhair.jpg");
 
 // A full side profile, where one ear is square on and the other is hidden.
 export const portraitProfile = facetCase("profile.jpg");
+
+// Short curly hair and no accessories, so the hair is the whole silhouette.
+export const portraitCurls = facetCase("curls.png");
+
+// A beanie over long hair: hat and hair both run off the bottom of the frame.
+export const portraitWoolhat = facetCase("woolhat.png");
+
+// A full beard, which the segmenter has no label for and reads as skin or hair.
+export const portraitBeard = facetCase("beard.png");
+
+// A beanie, round glasses and a high collar at once, with the head turned away.
+export const portraitFleece = facetCase("fleece.png");
