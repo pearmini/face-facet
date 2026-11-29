@@ -54,3 +54,7 @@ export const portraitBeard = facetCase("beard.png");
 
 // A beanie, round glasses and a high collar at once, with the head turned away.
 export const portraitFleece = facetCase("fleece.png");
+
+// A veil billowing over the head and hands holding a cup: the only case with a hat region
+// that is nothing like a hat, and the only one where something crosses the face.
+export const portraitVeil = facetCase("veil.png");

@@ -1,7 +1,7 @@
 import {fitEllipse} from "./ellipse.js";
 import {grow, maskToContours} from "./contour.js";
 import {decompose} from "./decompose.js";
-import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
+import {compactness, overlapArea, polygonArea, ringsArea} from "./polygon.js";
 import {bestCover} from "./cover.js";
 import {separate} from "./separate.js";
 import {prune, simplifyTo} from "./simplify.js";
@@ -105,7 +105,12 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
 // enough to open the seam at all. speck is the smallest a shape may be, as a fraction of the
 // whole image; anything under it is dropped rather than drawn. sliver is the same for a single
 // triangle once a shape has been cut up, so a needle can be dropped without taking the shape it
-// came from with it. quads is how often a piece comes off
+// came from with it. thin is how fat a piece must be to be
+// drawn at all, by the isoperimetric measure: 1 for a circle, about 0.6 for an equilateral
+// triangle, and towards 0 as it becomes a splinter. bulk is how big a shape has to be, as a fraction of the
+// image, before it is cut across the middle rather than nibbled at the edge: a neck at four
+// tenths of a percent keeps the even pieces clipping gives it, while a veil at a quarter of
+// the picture is divided first. quads is how often a piece comes off
 // four-sided rather than as a triangle, and seed fixes which ones do, so the same photo gives
 // the same picture twice.
 //
@@ -126,6 +131,8 @@ export function faceShapes(
     keep = 0.45,
     speck = 0.0015,
     sliver = 0.001,
+    thin = 0.2,
+    bulk = 0.05,
     quads = 0.25,
     seed = 42,
     inset = 0,
@@ -278,12 +285,18 @@ export function faceShapes(
     // chord, or a triangle when no trapezoid can. A trapezoid costs the shape two corners and a
     // triangle one, so the quiet four-sided pieces come off first and the triangles are left for
     // the corners nothing else could cover.
-    const pieces = carve(outline.points, {random, quads}) ?? [];
+    const pieces = carve(outline.points, {random, quads, least: bulk * width * height}) ?? [];
     for (const piece of pieces) {
       const points = openEdges(piece.points, piece.cuts, slice * span);
       // A needle that survived losing its corner is one whose corners the neighbouring
       // pieces also use, so there is nothing to drop but the piece itself.
+      //
+      // Two measures, because a splinter can pass either one. Area misses a wedge that runs
+      // the length of the shape: two of the veil's came out 27px and 49px wide across sides
+      // of 389px and 571px, which is area enough and still reads as a crack. Fatness catches
+      // those — they measured 0.11 and 0.13 where every other piece was 0.34 or better.
       if (polygonArea(points) < sliver * width * height) continue;
+      if (compactness(points) < thin) continue;
       triangles.push({type: "polygon", region: outline.region, feature: false, points});
     }
   }

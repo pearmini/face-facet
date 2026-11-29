@@ -207,9 +207,8 @@ function splitQuad({points, cuts}, allow) {
 // A trapezoid is taken from four corners in a row and a triangle from three, so a piece is
 // always bounded by the shape's own outline except along the one chord that freed it. Each
 // piece comes back with that chord marked, so the gap opens there and nowhere else.
-export function carve(polygon, {random = () => 1, quads = 0} = {}) {
-  if (polygon.length < 3) return null;
-  let ring = polygon.map((point, i) => ({point, cut: false, index: i}));
+function clip(polygon, cuts, {random, quads}) {
+  let ring = polygon.map((point, i) => ({point, cut: cuts[i]}));
   const pieces = [];
   // Trapezoids take two corners each until four are left, and those four split in two.
   const share = polygonArea(polygon) / Math.max(1, Math.ceil((polygon.length - 1) / 2));
@@ -277,5 +276,72 @@ export function carve(polygon, {random = () => 1, quads = 0} = {}) {
   // trapezoid where the geometry allows it, and two triangles where it does not.
   if (last.points.length === 4) pieces.push(...splitQuad(last, random() < quads));
   else pieces.push(last);
+  return pieces;
+}
+
+// A piece is cut across the middle only while it is still big. Corner count is the wrong
+// measure: a neck is six corners and four tenths of a percent of the picture, a veil is
+// seventeen corners and a quarter of it, and only the second wants dividing. Gated on corners
+// alone at six the veil was untouched, and at four the neck came apart into four uneven
+// triangles including one at four hundredths of a percent.
+
+// Divides a piece along the chord between two of its corners that halves its area most evenly,
+// and keeps dividing until the parts are small enough to clip.
+//
+// Clipping can only take pieces off the edge: every ear is three or four corners in a row, and
+// the chord that frees it joins two corners that were already neighbours but one. Nothing in
+// that can cut across the middle of a shape. So a large outline comes apart into whatever its
+// boundary happens to offer, which on a veil tracing a deep bay around a face was eleven
+// pieces running from 0.12% of the picture to 5.92% — a spread of fifty-one to one.
+//
+// Cutting across first brings that to nine pieces and twelve to one. It is not better than
+// that because the bay rules out half the chords: of the 119 lines between corners of that
+// outline only 65 stay inside it, so the most even cut available is not very even.
+function divide(piece, least) {
+  const {points, cuts} = piece;
+  const n = points.length;
+  if (n <= 4 || polygonArea(points) <= least) return [piece];
+
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      // A chord joins corners that are not already joined by an edge.
+      if ((j + 1) % n === i) continue;
+      if (!usable(points, i, j)) continue;
+
+      // Each side keeps the edges it had and gains the chord, which both sides mark, so the
+      // gap opens along it from both pieces at once.
+      const side = (from, to) => {
+        const out = {points: [], cuts: []};
+        for (let k = from; k !== to; k = (k + 1) % n) {
+          out.points.push(points[k]);
+          out.cuts.push(cuts[k]);
+        }
+        out.points.push(points[to]);
+        out.cuts.push(true);
+        return out;
+      };
+      const a = side(i, j);
+      const b = side(j, i);
+      if (a.points.length < 3 || b.points.length < 3) continue;
+      const areaA = polygonArea(a.points);
+      const areaB = polygonArea(b.points);
+      if (!(areaA > 0) || !(areaB > 0)) continue;
+      const balance = Math.min(areaA, areaB) / Math.max(areaA, areaB);
+      if (!best || balance > best.balance) best = {balance, a, b};
+    }
+  }
+  if (!best) return [piece];
+  return [...divide(best.a, least), ...divide(best.b, least)];
+}
+
+// Takes a shape apart into triangles and trapezoids.
+//
+// A shape bigger than `least` is cut across the middle first, into parts of about the same
+// size; every part is then clipped from its edge, a triangle or a trapezoid at a time.
+export function carve(polygon, {random = () => 1, quads = 0, least = Infinity} = {}) {
+  if (polygon.length < 3) return null;
+  const whole = {points: polygon, cuts: polygon.map(() => false)};
+  const pieces = divide(whole, least).flatMap((part) => clip(part.points, part.cuts, {random, quads}));
   return pieces.filter((piece) => piece.points.length >= 3 && polygonArea(piece.points) > 0);
 }
