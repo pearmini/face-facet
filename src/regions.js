@@ -1,3 +1,5 @@
+import {grow} from "./contour.js";
+
 const IRIS_LEFT_CENTER = 473;
 const IRIS_RIGHT_CENTER = 468;
 const NOSE_INDICES = [8, 98, 327];
@@ -105,8 +107,15 @@ export function faceRegions(landmarks, segmentation, irisConnections, {width, he
   // because a filled lens puts out the eye behind it.
   const glasses = segmentation && extractMask(segmentation, "eye_g");
   if (glasses) {
+    // The temples are in the mask too, so a shape fitted to it reaches from the lens back to
+    // the ear — in a turned head that came out as one long oval across the whole face. They
+    // are the one part of a pair of glasses that is thin, so an opening takes them off: eaten
+    // in from every edge and then grown back, anything narrower than twice the radius does
+    // not survive the first step to be grown back by the second.
+    const arms = Math.max(2, Math.round(Math.min(glasses.width, glasses.height) / 100));
+    const lenses = grow(grow(glasses, -arms), arms);
     const bridge = landmarks[BRIDGE] ?? landmarks[6];
-    const [left, right] = splitMask(glasses, (bridge?.x ?? 0.5) * glasses.width);
+    const [left, right] = splitMask(lenses, (bridge?.x ?? 0.5) * lenses.width);
     regions.leftGlass = {type: "ellipse", mask: left, hollow: true};
     regions.rightGlass = {type: "ellipse", mask: right, hollow: true};
   }
