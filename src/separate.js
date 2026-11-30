@@ -72,6 +72,58 @@ function insetEdge(points, k, distance) {
   return out;
 }
 
+function side(a, b, p) {
+  return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+}
+
+// Whether a ring crosses itself. Insetting an edge of a concave shape can carry it past a far
+// side and fold the shape over, and a folded ring measures a plausible area while drawing as
+// two pieces of one region lying on top of each other. Nothing checked for it before.
+function folded(points) {
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % n];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const c = points[j];
+      const d = points[(j + 1) % n];
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+    }
+  }
+  return false;
+}
+
+// Pulls one corner of a shape inward along the line that splits its two edges.
+//
+// Sliding a whole edge was the only move the pass had, and on a shape of many corners that
+// moves hundreds of pixels of outline to fix a pinch a few pixels across. Where the overlap
+// is a corner poking into a neighbour rather than an edge lying across one, it does not fix
+// it at all: a hat and a hair stayed crossed by 1766 square pixels while the pass reported
+// moving 48.8px and 125.0px for no clearance. Taking the corner back changes the shape only
+// where the trouble is, and leaves the corner count alone.
+function pullCorner(points, k, distance) {
+  const n = points.length;
+  const at = points[k];
+  const away = (from) => {
+    const dx = at[0] - from[0];
+    const dy = at[1] - from[1];
+    const length = Math.hypot(dx, dy) || 1;
+    return [dx / length, dy / length];
+  };
+  const [ax, ay] = away(points[(k - 1 + n) % n]);
+  const [bx, by] = away(points[(k + 1) % n]);
+  let nx = ax + bx;
+  let ny = ay + by;
+  const length = Math.hypot(nx, ny);
+  if (length < 1e-9) return null;
+  nx /= length;
+  ny /= length;
+  const out = points.map((p) => [...p]);
+  out[k] = [at[0] - nx * distance, at[1] - ny * distance];
+  return out;
+}
+
 function intersect(a, b) {
   try {
     return polygonClipping.intersection([a], [b]);
@@ -94,8 +146,8 @@ function intersect(a, b) {
 // shallowest of all while moving them does nothing at all. One lobe picked such an edge and
 // gave away ground on every pass without ever getting free.
 function shallowest(points, wedge) {
-  let best = null;
   const list = edges(points);
+  const able = [];
   for (let k = 0; k < list.length; k++) {
     const {a, nx, ny} = list[k];
     let near = Infinity;
@@ -106,9 +158,14 @@ function shallowest(points, wedge) {
       if (depth > far) far = depth;
     }
     if (near < -MIN_MOVE) continue;
-    if (!best || far < best.depth) best = {edge: k, depth: far};
+    able.push({edge: k, depth: far});
   }
-  return best;
+  // Every edge that could work, cheapest first.
+  //
+  // Only the cheapest is used. Trying each in turn until one parted the shapes was measured
+  // and was worse: the pass made large arbitrary moves that distorted the outline, and on a
+  // concave shape folded it over itself so that two pieces of the same region overlapped.
+  return able.sort((a, b) => a.depth - b.depth);
 }
 
 function pointToSegment(p, a, b) {
@@ -174,12 +231,21 @@ function clearance(a, b) {
 // merely touching. `floor` is how much of its own area a shape must keep — a shape wedged
 // between two neighbours would otherwise be insetted away to nothing, and leaving one overlap in
 // place is better than losing the shape.
-export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor = 0.6} = {}) {
+export function separate(
+  polygons,
+  {fixed = [], gap = 0, passes = PASSES, floor = 0.6, notes = null, start = null} = {},
+) {
   const shapes = polygons.map((points) => [...points]);
-  const original = shapes.map(polygonArea);
+  const flatName = (i, movable = true) => (movable ? `shape ${i}` : `feature ${i}`);
+  // What `floor` is measured against. The caller can hand over the areas the shapes had before
+  // any of this began, because this pass is run more than once: measuring afresh each time
+  // lets the floor compound, and two rounds at 0.45 left a shape at 19% of the size it was
+  // placed at rather than the 45% the option promises.
+  const original = start ?? shapes.map(polygonArea);
 
   const valid = (points, i) => {
     if (points.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return 0;
+    if (folded(points)) return 0;
     const area = polygonArea(points);
     // An inset can only take area away. One that hands area back is a sign the move went the
     // wrong way, and it is refused rather than allowed to undo the work of another pass.
@@ -202,9 +268,9 @@ export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor 
 
   const commit = (i, edge, distance, other, allowance) => {
     const room = allowance - spent[i][edge];
-    if (room <= MIN_MOVE) return false;
+    if (room <= MIN_MOVE) return "edge has spent its allowance";
     distance = Math.min(distance, room);
-    if (!(distance > MIN_MOVE)) return false;
+    if (!(distance > MIN_MOVE)) return `ask of ${distance.toFixed(2)}px is below MIN_MOVE`;
     const was = clearance(shapes[i], other);
     let best = null;
     let low = 0;
@@ -220,7 +286,7 @@ export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor 
         high = mid;
       }
     }
-    if (!best || low <= MIN_MOVE) return false;
+    if (!best || low <= MIN_MOVE) return `area floor: cannot inset and keep ${(floor * 100).toFixed(0)}% of the shape`;
     // An edge is moved along its own normal, which is not always the direction the neighbour
     // lies in: on a corner-to-corner approach the shape can give up a slab of itself and end
     // up no further away than it started. The pair is then just as close on the next pass, the
@@ -228,15 +294,72 @@ export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor 
     // getting free — both lobes of hair in a test portrait came out at exactly the floor,
     // having lost more than half of themselves to a seam a twentieth of their width. So the
     // move has to show that it bought something, or it is given back.
-    if (clearance(best, other) <= was + MIN_MOVE) return false;
+    if (clearance(best, other) <= was + MIN_MOVE) return `moved ${low.toFixed(1)}px and bought no clearance`;
     shapes[i] = best;
     spent[i][edge] += low;
     return true;
   };
 
+  // The same move, made on a corner instead of an edge, for an overlap an edge cannot reach.
+  const tuck = (i, other) => {
+    const points = shapes[i];
+    const inside = ([px, py]) => {
+      let hit = false;
+      for (let a = 0, b = other.length - 1; a < other.length; b = a++) {
+        const [xi, yi] = other[a];
+        const [xj, yj] = other[b];
+        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) hit = !hit;
+      }
+      return hit;
+    };
+    const depthIn = (p) => {
+      let least = Infinity;
+      for (let a = 0; a < other.length; a++) {
+        least = Math.min(least, pointToSegment(p, other[a], other[(a + 1) % other.length]));
+      }
+      return least;
+    };
+
+    // The corner furthest inside the neighbour is the one doing the damage.
+    let pick = -1;
+    let deepest = 0;
+    for (let k = 0; k < points.length; k++) {
+      if (!inside(points[k])) continue;
+      const d = depthIn(points[k]);
+      if (d > deepest) {
+        deepest = d;
+        pick = k;
+      }
+    }
+    if (pick < 0) return "no corner of this shape sits inside the other";
+
+    const was = clearance(points, other);
+    let best = null;
+    let low = 0;
+    let high = deepest + gap;
+    for (let step = 0; step < 10; step++) {
+      const mid = step === 0 ? high : (low + high) / 2;
+      const next = pullCorner(points, pick, mid);
+      if (next && valid(next, i)) {
+        best = next;
+        low = mid;
+        if (step === 0) break;
+      } else high = mid;
+    }
+    if (!best || low <= MIN_MOVE) return `corner ${pick}: area floor leaves no room to pull it back`;
+    if (clearance(best, other) <= was + MIN_MOVE)
+      return `corner ${pick}: pulled ${low.toFixed(1)}px and bought no clearance`;
+    shapes[i] = best;
+    return true;
+  };
+
+  if (notes) notes.length = 0;
   for (let pass = 0; pass < passes; pass++) {
     let moved = false;
     let crowded = false;
+    // What this pass could not do. Kept per pass and handed over once the loop ends, since
+    // the loop breaks as soon as a pass changes nothing and never reaches a fixed last pass.
+    const stuck = [];
     for (let i = 0; i < shapes.length; i++) {
       const others = shapes.map((points, index) => ({points, movable: true, index})).filter((o) => o.index !== i);
       for (const other of [...others, ...fixed.map((points) => ({points, movable: false, index: -1}))]) {
@@ -251,9 +374,10 @@ export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor 
         const share = other.movable ? 0.5 : 1;
         let mine = null;
         let theirs = null;
+        const crossing = wedge.length > 0;
         if (wedge.length) {
-          const a = shallowest(shapes[i], wedge);
-          const b = other.movable ? shallowest(other.points, wedge) : null;
+          const a = shallowest(shapes[i], wedge)[0];
+          const b = other.movable ? shallowest(other.points, wedge)[0] : null;
           mine = a && {edge: a.edge, distance: (a.depth + gap) * share};
           theirs = b && {edge: b.edge, distance: (b.depth + gap) * share};
         } else {
@@ -265,13 +389,49 @@ export function separate(polygons, {fixed = [], gap = 0, passes = PASSES, floor 
           theirs = b && {edge: b.edge, distance: want};
         }
         crowded = true;
-        // An edge's whole allowance is the deepest it was ever buried plus the gap it has to
-        // open, so an edge that started clear of everything may only ever give up the gap.
-        if (mine) moved = commit(i, mine.edge, mine.distance, other.points, mine.distance + gap) || moved;
-        if (theirs) {
-          moved = commit(other.index, theirs.edge, theirs.distance, shapes[i], theirs.distance + gap) || moved;
+        // An edge standing too close to its neighbour may only ever give up the gap, and then
+        // it stops: the allowance is there so a pair that cannot be parted does not grind the
+        // shape away trying. An edge that is genuinely crossed gets no such cap. Two shapes
+        // overlapping is the one thing this pass exists to prevent, and the cap meant for
+        // near misses was stopping it — the same picture cleared on one machine and came back
+        // with a hat and a hair crossing by 1766 square pixels on another, the two differing
+        // only in how the segmenter rounded.
+        const budget = (want) => want + gap;
+        const why = [];
+        // An edge first, since that is the move that keeps a straight side straight. A corner
+        // only where the edge bought nothing, which is the overlap an edge cannot reach.
+        const press = (which, option, against, label) => {
+          let got = option
+            ? commit(which, option.edge, option.distance, against, budget(option.distance))
+            : "no edge the wedge stands in front of";
+          if (got === true) return true;
+          const edgeSaid = got;
+          if (crossing) {
+            got = tuck(which, against);
+            if (got === true) return true;
+            why.push(`${label}: edge — ${edgeSaid}; corner — ${got}`);
+            return false;
+          }
+          why.push(`${label}: ${edgeSaid}`);
+          return false;
+        };
+        if (press(i, mine, other.points, `shape ${i}`)) moved = true;
+        if (other.movable && press(other.index, theirs, shapes[i], `shape ${other.index}`)) moved = true;
+        // Only a pair still crossing is worth a note, and only on the last pass, when it is
+        // too late for another pass to clear it.
+        if (crossing) {
+          const pair = `${flatName(i)} x ${flatName(other.index, other.movable)}`;
+          stuck.push(
+            why.length
+              ? `${pair} crossing. ${why.join("; ")}`
+              : `${pair} crossing, still moving when the passes ran out`,
+          );
         }
       }
+    }
+    if (notes) {
+      notes.length = 0;
+      notes.push(...stuck);
     }
     // Nothing left to pull apart, or nothing left that can be pulled apart without costing more
     // than the crowding does.

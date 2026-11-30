@@ -17,7 +17,6 @@ export async function facet(
     keep = 0.45,
     speck = 0.0015,
     sliver = 0.001,
-    thin = 0.2,
     bulk = 0.05,
     quads = 0.25,
     seed = 42,
@@ -38,11 +37,12 @@ export async function facet(
       contours: [],
       segmentation: [],
       landmarks: null,
+      notes: [],
     };
   }
   const segmentation = await faceSegments(image);
   const regions = faceRegions(landmarks, segmentation, irisConnections, {width, height});
-  const {shapes, contours, lobes, placements, triangles} = faceShapes(regions, {
+  const {shapes, contours, lobes, placements, triangles, notes} = faceShapes(regions, {
     width,
     height,
     floor,
@@ -56,11 +56,10 @@ export async function facet(
     keep,
     speck,
     sliver,
-    thin,
     bulk,
     quads,
     seed,
     inset,
   });
-  return {width, height, shapes, lobes, placements, triangles, contours, segmentation, landmarks};
+  return {width, height, shapes, lobes, placements, triangles, contours, segmentation, landmarks, notes};
 }

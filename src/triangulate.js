@@ -1,6 +1,9 @@
 import earcut from "earcut";
 import {polygonArea} from "./polygon.js";
 
+// How far a corner may travel when a gap is opened, as a multiple of the gap itself.
+const MAX_REACH = 4;
+
 // Past this many corners the search is not worth its cost, and ear clipping takes over.
 const MAX_EXACT = 10;
 const MAX_CANDIDATES = 20000;
@@ -272,7 +275,19 @@ export function openEdges(points, cuts, distance) {
       continue;
     }
     const t = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / den;
-    out.push([p.x + p.dx * t, p.y + p.dy * t]);
+    const met = [p.x + p.dx * t, p.y + p.dy * t];
+    const was = points[k];
+    const ran = Math.hypot(met[0] - was[0], met[1] - was[1]);
+    // Two edges meeting at a shallow angle meet, once moved apart, a very long way from where
+    // they met before. A piece of a veil came back with a corner at x = -3127 on an image
+    // 1334 across, drawn as a band clean through the picture.
+    //
+    // Past this the corner stays where it was, rather than moving part of the way along the
+    // line towards where they now meet. Moving it along that line was tried and collapsed the
+    // gaps: the two pieces either side of a cut have to land on the same displaced line, and
+    // a corner partway along it is on neither. Left alone it is at worst a point where the
+    // gap closes, which is a great deal better than a band across the picture.
+    out.push(Number.isFinite(ran) && ran <= MAX_REACH * distance ? met : was);
   }
   return out;
 }

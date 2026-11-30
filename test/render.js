@@ -2,6 +2,7 @@ import {schemeObservable10} from "d3-scale-chromatic";
 import {scaleOrdinal} from "d3-scale";
 import {create} from "d3-selection";
 import rough from "roughjs";
+import polygonClipping from "polygon-clipping";
 
 // The ground the washes are laid on. Paper rather than black, because they multiply against
 // it and black would simply swallow them; every other panel stays dark.
@@ -346,4 +347,167 @@ export function renderWatercolor(
   });
 
   return svg.node();
+}
+
+function closest(A, B) {
+  const near = (p, a, b) => {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  let least = Infinity;
+  for (let i = 0; i < A.length; i++) {
+    const a = A[i];
+    const b = A[(i + 1) % A.length];
+    for (let j = 0; j < B.length; j++) {
+      const c = B[j];
+      const d = B[(j + 1) % B.length];
+      least = Math.min(least, near(c, a, b), near(d, a, b), near(a, c, d), near(b, c, d));
+    }
+  }
+  return least;
+}
+
+// A readout of what the geometry actually did, as text that can be copied out of the page.
+//
+// Reading geometry off a picture guesses at it, and the guesses have been wrong: a shape in
+// the bay of a concave neighbour looks enclosed and is not touching, a band across the
+// picture looks like a broken outline and is one thin piece, and a corner that looks dragged
+// has merely been renumbered by a prune. This prints the numbers instead, in the browser the
+// picture was drawn in.
+export function renderReport({width, height, shapes = [], placements = [], triangles = [], notes = []} = {}) {
+  const span = Math.min(width, height);
+  const flat = shapes.filter((shape) => !shape.feature && shape.points);
+  const put = placements.filter((shape) => !shape.feature && shape.points);
+  const pieces = triangles.filter((shape) => !shape.feature && shape.points);
+  const lines = [`${width}x${height}  seam ${(0.035 * span).toFixed(1)}px  slice ${(0.024 * span).toFixed(1)}px`];
+
+  const sharpest = (points) => {
+    let worst = 180;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[(i - 1 + points.length) % points.length];
+      const b = points[i];
+      const c = points[(i + 1) % points.length];
+      const u = [a[0] - b[0], a[1] - b[1]];
+      const v = [c[0] - b[0], c[1] - b[1]];
+      const cos = (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v) || 1);
+      worst = Math.min(worst, (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI);
+    }
+    return worst;
+  };
+  const area = (points) =>
+    Math.abs(
+      points.reduce((sum, p, k) => {
+        const q = points[(k + 1) % points.length];
+        return sum + p[0] * q[1] - q[0] * p[1];
+      }, 0) / 2,
+    );
+  const fatness = (points) => {
+    let perimeter = 0;
+    for (let i = 0; i < points.length; i++) {
+      const q = points[(i + 1) % points.length];
+      perimeter += Math.hypot(q[0] - points[i][0], q[1] - points[i][1]);
+    }
+    return perimeter ? (4 * Math.PI * area(points)) / (perimeter * perimeter) : 0;
+  };
+  const widest = (points) => {
+    let longest = 0;
+    for (let i = 0; i < points.length; i++) {
+      const q = points[(i + 1) % points.length];
+      longest = Math.max(longest, Math.hypot(q[0] - points[i][0], q[1] - points[i][1]));
+    }
+    return longest ? (2 * area(points)) / longest : 0;
+  };
+
+  // Shapes, with what the placement and the separation pass between them did to each. Matched
+  // by order, since a prune can change the corner count and index-to-index corner comparisons
+  // are then meaningless.
+  lines.push("shapes (as placed -> as drawn):");
+  flat.forEach((shape, i) => {
+    const was = put[i];
+    const kept = was ? ((100 * area(shape.points)) / area(was.points)).toFixed(0) + "%" : "?";
+    lines.push(
+      `  ${shape.region.padEnd(6)} ${was ? was.points.length : "?"}pt -> ${String(shape.points.length).padStart(2)}pt  ` +
+        `area kept ${kept.padStart(4)}  fatness ${fatness(shape.points).toFixed(2)}  sharpest ${sharpest(shape.points).toFixed(0)}deg`,
+    );
+  });
+
+  const crossing = [];
+  const touching = [];
+  for (let i = 0; i < flat.length; i++) {
+    for (let j = i + 1; j < flat.length; j++) {
+      let over = 0;
+      try {
+        for (const part of polygonClipping.intersection([flat[i].points], [flat[j].points])) over += area(part[0]);
+      } catch {
+        over = NaN;
+      }
+      const label = `${flat[i].region}(${flat[i].points.length}pt) x ${flat[j].region}(${flat[j].points.length}pt)`;
+      if (over > 1 || Number.isNaN(over)) crossing.push(`  OVERLAP ${label} = ${over.toFixed(0)}`);
+      else {
+        const gap = closest(flat[i].points, flat[j].points);
+        if (gap < 0.035 * span * 1.5) touching.push(`  gap ${gap.toFixed(1)}px  ${label}`);
+      }
+    }
+  }
+  lines.push(crossing.length ? `${crossing.length} overlapping pair(s):` : "no overlap between any two shapes");
+  lines.push(...crossing);
+  if (touching.length) {
+    lines.push("closest pairs:");
+    lines.push(...touching.sort((a, b) => parseFloat(a.slice(6)) - parseFloat(b.slice(6))).slice(0, 4));
+  }
+
+  // Pieces, thinnest first, since a splinter is what a thin piece looks like on the page and
+  // area alone never catches one.
+  const ranked = pieces
+    .map((piece) => ({
+      region: piece.region,
+      n: piece.points.length,
+      fat: fatness(piece.points),
+      w: widest(piece.points),
+    }))
+    .sort((a, b) => a.fat - b.fat);
+  lines.push(`${pieces.length} pieces drawn, thinnest first:`);
+  lines.push(
+    ...ranked
+      .slice(0, 5)
+      .map((r) => `  ${r.region.padEnd(6)} ${r.n}pt  fatness ${r.fat.toFixed(3)}  width ${r.w.toFixed(1)}px`),
+  );
+
+  // The outlines themselves, so the exact shapes this browser produced can be replayed
+  // somewhere else. Everything downstream of here is deterministic given these.
+  lines.push("outlines:");
+  flat.forEach((shape) => {
+    const pts = shape.points.map((p) => `[${p[0].toFixed(1)},${p[1].toFixed(1)}]`).join(",");
+    lines.push(`  ${shape.region}: [${pts}]`);
+  });
+
+  // Every piece as it is drawn, thinnest first, so a degenerate one can be matched to the
+  // shape it came from and the whole decomposition replayed.
+  lines.push(`all ${pieces.length} pieces as drawn (thinnest first):`);
+  pieces
+    .map((piece) => ({piece, fat: fatness(piece.points)}))
+    .sort((a, b) => a.fat - b.fat)
+    .forEach(({piece, fat}) => {
+      const pts = piece.points.map((p) => `[${p[0].toFixed(1)},${p[1].toFixed(1)}]`).join(",");
+      lines.push(`  ${piece.region.padEnd(6)} ${piece.points.length}pt fat ${fat.toFixed(4)}: [${pts}]`);
+    });
+
+  if (notes.length) {
+    lines.push("why the separation pass stopped:");
+    lines.push(...notes.map((note) => "  " + note));
+  }
+
+  const node = create("pre")
+    .style("font", "11px/1.4 ui-monospace, monospace")
+    .style("white-space", "pre-wrap")
+    .style("margin", "0")
+    .style("padding", "8px")
+    .style("background", "#f4f4f4")
+    .style("color", "#111")
+    .style("user-select", "text");
+  node.text(lines.join("\n"));
+  return node.node();
 }

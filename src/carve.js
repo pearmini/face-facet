@@ -1,8 +1,12 @@
-import {polygonArea} from "./polygon.js";
+import {compactness, polygonArea} from "./polygon.js";
 
 // How lopsided a split may be before it stops counting as a split at all: below this the
 // smaller piece is a sliver and the larger is very nearly the whole shape.
 const MIN_BALANCE = 0.4;
+
+// How fat a piece has to be to stand on its own, by the isoperimetric measure: 1 for a circle,
+// about 0.6 for an equilateral triangle, and towards 0 as it becomes a splinter.
+const MIN_FAT = 0.12;
 
 // How much of the shape the parallel pair has to be: the shorter of the two against the longer
 // of the other two. At one the parallel sides must both be at least as long as either side
@@ -43,6 +47,53 @@ function usable(points, i, j) {
     if (crosses(a, b, points[k], points[l])) return false;
   }
   return inside(points, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+}
+
+// Which way a ring is wound, so a corner can be told convex from reflex.
+function winding(points) {
+  let sum = 0;
+  for (let i = 0, n = points.length; i < n; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[(i + 1) % n];
+    sum += x0 * y1 - x1 * y0;
+  }
+  return sum >= 0 ? 1 : -1;
+}
+
+function within(triangle, p) {
+  const [a, b, c] = triangle;
+  const d1 = side(a, b, p);
+  const d2 = side(b, c, p);
+  const d3 = side(c, a, p);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+}
+
+// Whether a run of corners can be taken off as a piece.
+//
+// The chord being an internal diagonal is not enough. At a reflex corner the chord can run
+// inside the shape while the piece it frees lies outside it — the ear is cut from the air
+// beyond the outline. A cloth of fifteen corners came apart into pieces covering 264558
+// square pixels where the shape itself held 257492, overlapping each other by 5166.
+//
+// So every corner being removed has to turn the same way the ring does, and no other corner
+// may stand inside the piece.
+function clippable(points, start, length, turn) {
+  const n = points.length;
+  const run = [...Array(length)].map((_, k) => points[(start + k) % n]);
+  for (let k = 1; k < length - 1; k++) {
+    const a = points[(start + k - 1) % n];
+    const b = points[(start + k) % n];
+    const c = points[(start + k + 1) % n];
+    if (side(a, b, c) * turn <= 0) return false;
+  }
+  for (let i = 0; i < n; i++) {
+    const at = (i - start + n) % n;
+    if (at < length) continue;
+    for (let k = 1; k < length - 1; k++) {
+      if (within([run[0], run[k], run[k + 1]], points[i])) return false;
+    }
+  }
+  return true;
 }
 
 function heading(a, b) {
@@ -131,6 +182,32 @@ function meets(from, along, a, b) {
 // pieces nearest the same size wins — a quad split into a sliver and almost the whole quad is
 // two pieces in name only.
 function splitQuad({points, cuts}, allow) {
+  // A concave quad has exactly one diagonal inside it, and both of the cuts below assume
+  // otherwise. Taken at face value they hand back pieces covering more ground than the quad
+  // holds: one of 5560 square pixels came back as 12626, with a triangle lying wholly inside
+  // its neighbour. So a concave quad is split from its reflex corner and nowhere else.
+  if (!convexRing(points)) {
+    // The reflex corner is the one that turns against the ring's own winding, and the only
+    // diagonal inside a concave quad runs from it to the corner opposite.
+    let sum = 0;
+    for (let i = 0; i < 4; i++) {
+      const [x0, y0] = points[i];
+      const [x1, y1] = points[(i + 1) % 4];
+      sum += x0 * y1 - x1 * y0;
+    }
+    const turn = sum >= 0 ? 1 : -1;
+    let bend = -1;
+    for (let i = 0; i < 4; i++) {
+      if (side(points[(i + 3) % 4], points[i], points[(i + 1) % 4]) * turn < 0) bend = i;
+    }
+    if (bend < 0) bend = 0;
+    const [a, b, c, d] = [0, 1, 2, 3].map((k) => points[(bend + k) % 4]);
+    const [ab, bc, cd, da] = [0, 1, 2, 3].map((k) => cuts[(bend + k) % 4]);
+    return [
+      {points: [a, b, c], cuts: [ab, bc, true]},
+      {points: [a, c, d], cuts: [true, cd, da]},
+    ];
+  }
   let best = null;
   for (let i = 0; i < 4; i++) {
     const [a, b, c, d] = [0, 1, 2, 3].map((k) => points[(i + k) % 4]);
@@ -176,10 +253,15 @@ function splitQuad({points, cuts}, allow) {
       {points: [b, d, a], cuts: [true, da, ab]},
     ],
   ];
+  // Which diagonal, for the same reason the chord search above weighs shape: a thin quad has
+  // two poor diagonals and one of them is much the better. Taken on evenness the hair quad
+  // came apart into 0.13 and 0.21; taken on shape, into 0.30 and 0.49.
   let halves = null;
   for (const parts of across) {
     const evenness = balance(parts);
-    if (evenness !== null && (!halves || evenness > halves.evenness)) halves = {evenness, parts};
+    if (evenness === null) continue;
+    const fat = Math.min(...parts.map((part) => compactness(part.points)));
+    if (!halves || fat > halves.fat) halves = {evenness, fat, parts};
   }
   if (allow && best && (!halves || best.evenness >= halves.evenness)) return best.parts;
   return halves ? halves.parts : across[0];
@@ -245,6 +327,7 @@ function clip(polygon, cuts, {random, quads}) {
     const points = ring.map((d) => d.point);
 
     let best = null;
+    const turn = winding(points);
     // Most pieces come off as triangles; now and then one comes off four-sided.
     const wantQuad = random() < quads;
     for (let i = 0; wantQuad && i < n; i++) {
@@ -252,6 +335,7 @@ function clip(polygon, cuts, {random, quads}) {
       const lean = trapezoid(quad);
       if (lean === null) continue;
       if (!usable(points, (i + 3) % n, i)) continue;
+      if (!clippable(points, i, 4, turn)) continue;
       const off = Math.abs(polygonArea(quad) - share);
       if (!best || off < best.off) best = {start: i, length: 4, off};
     }
@@ -260,6 +344,7 @@ function clip(polygon, cuts, {random, quads}) {
       for (let i = 0; i < n; i++) {
         const tri = [0, 1, 2].map((k) => points[(i + k) % n]);
         if (!usable(points, (i + 2) % n, i)) continue;
+        if (!clippable(points, i, 3, turn)) continue;
         const area = polygonArea(tri);
         if (area <= 0) continue;
         const off = Math.abs(area - share);
@@ -327,8 +412,14 @@ function divide(piece, least) {
       const areaA = polygonArea(a.points);
       const areaB = polygonArea(b.points);
       if (!(areaA > 0) || !(areaB > 0)) continue;
+      // Even halves are not the same thing as good halves. Scored on area alone this chord
+      // search will trade a fat split for an evenly sized thin one: a five-corner hair offered
+      // a cut at 0.85 balance leaving parts of 0.39 and 0.32 fatness, and one at 0.76 leaving
+      // 0.52 and 0.49, and took the first — thinner pieces than not dividing at all. So the
+      // shape of what the cut leaves counts as much as how evenly it divides.
       const balance = Math.min(areaA, areaB) / Math.max(areaA, areaB);
-      if (!best || balance > best.balance) best = {balance, a, b};
+      const score = balance * Math.min(compactness(a.points), compactness(b.points));
+      if (!best || score > best.score) best = {score, a, b};
     }
   }
   if (!best) return [piece];
@@ -339,9 +430,75 @@ function divide(piece, least) {
 //
 // A shape bigger than `least` is cut across the middle first, into parts of about the same
 // size; every part is then clipped from its edge, a triangle or a trapezoid at a time.
+const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+
+// Sews two pieces along the edge they share, dropping it and keeping every other edge's flag.
+// Null when they do not share one.
+function sew(a, b) {
+  const na = a.points.length;
+  const nb = b.points.length;
+  for (let i = 0; i < na; i++) {
+    const u = a.points[i];
+    const v = a.points[(i + 1) % na];
+    for (let j = 0; j < nb; j++) {
+      if (!same(b.points[j], v) || !same(b.points[(j + 1) % nb], u)) continue;
+      const points = [];
+      const cuts = [];
+      for (let k = 0; k < na; k++) {
+        points.push(a.points[(i + 1 + k) % na]);
+        // The corner that was u now leaves along b's edge instead of the shared one.
+        cuts.push(k === na - 1 ? b.cuts[(j + 1) % nb] : a.cuts[(i + 1 + k) % na]);
+      }
+      for (let k = 1; k < nb - 1; k++) {
+        points.push(b.points[(j + 1 + k) % nb]);
+        cuts.push(b.cuts[(j + 1 + k) % nb]);
+      }
+      return {points, cuts};
+    }
+  }
+  return null;
+}
+
+// Gives a splinter back to the piece it was cut from.
+//
+// Clipping fat ears off a ring says nothing about what is left when the ears run out, and on
+// a veil that remainder came back a quad barely thicker than a line — 0.0002 by the measure
+// above, where every piece worth drawing was 0.15 or better. It is not a cut anything chose,
+// so no rule about choosing cuts prevents it. Sewn back into whichever neighbour it shares an
+// edge with it disappears, and the neighbour gains a corner or two; dropping it instead would
+// leave a hole in the shape.
+function absorb(pieces) {
+  let out = pieces;
+  for (let guard = pieces.length; guard > 0; guard--) {
+    let worst = -1;
+    let thinnest = MIN_FAT;
+    out.forEach((piece, i) => {
+      const fat = compactness(piece.points);
+      if (fat < thinnest) {
+        thinnest = fat;
+        worst = i;
+      }
+    });
+    if (worst < 0) break;
+
+    // Whichever neighbour makes the fattest union of the two.
+    let best = null;
+    for (let i = 0; i < out.length; i++) {
+      if (i === worst) continue;
+      const joined = sew(out[worst], out[i]) ?? sew(out[i], out[worst]);
+      if (!joined || polygonArea(joined.points) <= 0) continue;
+      const fat = compactness(joined.points);
+      if (!best || fat > best.fat) best = {fat, i, joined};
+    }
+    if (!best) break;
+    out = out.filter((_, i) => i !== worst && i !== best.i).concat([best.joined]);
+  }
+  return out;
+}
+
 export function carve(polygon, {random = () => 1, quads = 0, least = Infinity} = {}) {
   if (polygon.length < 3) return null;
   const whole = {points: polygon, cuts: polygon.map(() => false)};
   const pieces = divide(whole, least).flatMap((part) => clip(part.points, part.cuts, {random, quads}));
-  return pieces.filter((piece) => piece.points.length >= 3 && polygonArea(piece.points) > 0);
+  return absorb(pieces.filter((piece) => piece.points.length >= 3 && polygonArea(piece.points) > 0));
 }
