@@ -1,5 +1,6 @@
 <script type="module">
   import * as cases from "./cases/index.js";
+  import {fixtureFiles} from "./fixture.js";
 
   // The panels are laid out against the window width, so the page gives them all of it.
   document.body.style.margin = "0";
@@ -22,6 +23,46 @@
     select.append(option);
   }
   tool.append(select);
+
+  // Saves this case to test/fixtures, so the geometry can be replayed and tested off the page.
+  //
+  // A button rather than a div: script/shoot.js screenshots document.body's second div by
+  // position, so another one here would quietly move the target out from under it.
+  const save = document.createElement("button");
+  save.textContent = "Save";
+  save.title = "Write test/fixtures/<case>.outline.json and .expected.json";
+  save.onclick = async () => {
+    const name = select.value;
+    const current = cases[name];
+    if (!current.result) return say("nothing to save yet");
+    save.disabled = true;
+    say("saving…");
+    try {
+      const body = {
+        name,
+        files: fixtureFiles(name, {file: current.file, options: current.options, result: current.result}),
+      };
+      const response = await fetch("/fixture", {method: "POST", body: JSON.stringify(body)});
+      const answer = await response.json();
+      if (!answer.ok) throw new Error(answer.error);
+      say(answer.written.map((d) => `${d.file} ${(d.bytes / 1024).toFixed(1)} KB`).join("  ·  "));
+    } catch (error) {
+      say(`save failed: ${error.message}`);
+    } finally {
+      save.disabled = false;
+    }
+  };
+  tool.append(save);
+
+  // Whatever the last save said, beside the button.
+  const status = document.createElement("span");
+  status.style.alignSelf = "center";
+  status.style.font = "12px ui-monospace, monospace";
+  status.style.color = "#666";
+  tool.append(status);
+  function say(text) {
+    status.textContent = text;
+  }
 
   const container = document.createElement("div");
   document.body.append(container);
@@ -48,6 +89,7 @@
   }
 
   async function render() {
+    say("");
     container.innerHTML = "Loading…";
     const node = await cases[select.value]();
     container.innerHTML = "";

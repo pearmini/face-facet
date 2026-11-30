@@ -1,6 +1,7 @@
 import {faceLandmarks} from "./landmarks.js";
 import {faceSegments} from "./segments.js";
 import {faceRegions} from "./regions.js";
+import {traceRegions} from "./trace.js";
 import {faceShapes} from "./shapes.js";
 
 export async function facet(
@@ -35,6 +36,7 @@ export async function facet(
       placements: [],
       triangles: [],
       contours: [],
+      outlines: null,
       segmentation: [],
       landmarks: null,
       notes: [],
@@ -42,9 +44,10 @@ export async function facet(
   }
   const segmentation = await faceSegments(image);
   const regions = faceRegions(landmarks, segmentation, irisConnections, {width, height});
-  const {shapes, contours, lobes, placements, triangles, notes} = faceShapes(regions, {
-    width,
-    height,
+  // The masks end here. Everything after this line is arithmetic on the outlines, so it can be
+  // saved to a file and replayed to the same picture without the models or the photograph.
+  const outlines = traceRegions(regions, {width, height, inset});
+  const {shapes, contours, lobes, placements, triangles, notes} = faceShapes(outlines, {
     floor,
     ceiling,
     limit,
@@ -59,7 +62,6 @@ export async function facet(
     bulk,
     quads,
     seed,
-    inset,
   });
-  return {width, height, shapes, lobes, placements, triangles, contours, segmentation, landmarks, notes};
+  return {width, height, shapes, lobes, placements, triangles, contours, outlines, segmentation, landmarks, notes};
 }

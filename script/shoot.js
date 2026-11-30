@@ -59,11 +59,24 @@ try {
       const result = await facet(image, options ? JSON.parse(options) : cases[name].options);
       const {width, height} = result;
       const keep = (list) =>
-        list.map(({type, region, feature, points, cx, cy, rx, ry, radius, rotate, thickness}) =>
+        list.map(({type, region, feature, id, shape, cuts, points, cx, cy, rx, ry, radius, rotate, thickness}) =>
           Object.fromEntries(
-            Object.entries({type, region, feature, points, cx, cy, rx, ry, radius, rotate, thickness}).filter(
-              ([, v]) => v !== undefined,
-            ),
+            Object.entries({
+              type,
+              region,
+              feature,
+              id,
+              shape,
+              cuts,
+              points,
+              cx,
+              cy,
+              rx,
+              ry,
+              radius,
+              rotate,
+              thickness,
+            }).filter(([, v]) => v !== undefined),
           ),
         );
       return {

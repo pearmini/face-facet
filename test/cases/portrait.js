@@ -12,10 +12,11 @@ import {
 function facetCase(file, options) {
   const run = async () => {
     const image = await loadImage(`./images/${file}`);
-    const {width, height, shapes, lobes, placements, triangles, contours, segmentation, notes} = await facet(
-      image,
-      options,
-    );
+    const {width, height, shapes, lobes, placements, triangles, contours, outlines, segmentation, landmarks, notes} =
+      await facet(image, options);
+    // Kept on the case so the Save button can write a fixture without running the models a
+    // second time: they are the slow part, and the result is already here.
+    run.result = {width, height, shapes, lobes, placements, triangles, contours, outlines, landmarks, notes};
     const trace = {width, height, filled: false};
     // The drawn panels run their shapes to the edge, so they get room around the picture.
     const room = Math.round(Math.min(width, height) * 0.05);
