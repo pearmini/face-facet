@@ -1,4 +1,5 @@
 import {compactness, polygonArea} from "./polygon.js";
+import {openEdges} from "./triangulate.js";
 
 // How lopsided a split may be before it stops counting as a split at all: below this the
 // smaller piece is a sliver and the larger is very nearly the whole shape.
@@ -467,38 +468,73 @@ function sew(a, b) {
 // so no rule about choosing cuts prevents it. Sewn back into whichever neighbour it shares an
 // edge with it disappears, and the neighbour gains a corner or two; dropping it instead would
 // leave a hole in the shape.
-function absorb(pieces) {
-  let out = pieces;
-  for (let guard = pieces.length; guard > 0; guard--) {
-    let worst = -1;
-    let thinnest = MIN_FAT;
-    out.forEach((piece, i) => {
-      const fat = compactness(piece.points);
-      if (fat < thinnest) {
-        thinnest = fat;
-        worst = i;
-      }
-    });
-    if (worst < 0) break;
+// A piece as it will be drawn, not as it was cut.
+//
+// Every chord is pulled back by half a gap before anything is painted, which takes a slice off
+// each piece — and judging a piece before that happens is judging the wrong shape. A cloth on a
+// profile came out of the clipping at 0.12% of the picture and a fatness of 0.13, both just
+// inside what is allowed, and was drawn at 0.04% and 0.05: a splinter nobody chose and nothing
+// here had looked at.
+function asDrawn(piece, gap) {
+  if (!(gap > 0) || !piece.cuts?.some(Boolean)) return piece.points;
+  const opened = openEdges(piece.points, piece.cuts, gap);
+  return opened.length >= 3 ? opened : piece.points;
+}
 
-    // Whichever neighbour makes the fattest union of the two.
-    let best = null;
-    for (let i = 0; i < out.length; i++) {
-      if (i === worst) continue;
-      const joined = sew(out[worst], out[i]) ?? sew(out[i], out[worst]);
-      if (!joined || polygonArea(joined.points) <= 0) continue;
-      const fat = compactness(joined.points);
-      if (!best || fat > best.fat) best = {fat, i, joined};
+function absorb(pieces, smallest, gap) {
+  let out = pieces;
+  // Guarded rather than trusted: each round either merges two pieces or stops.
+  for (let guard = pieces.length; guard > 0; guard--) {
+    // Everything not worth drawing on its own, worst first. A piece can fail either test: a
+    // splinter is too thin to read as a shape, and a crumb is too small to be seen whatever its
+    // shape. Judging only thinness left a piece eight thousandths of a percent of a beanie on
+    // the page, a fat little triangle far too small to mean anything.
+    const wanting = out
+      .map((piece, i) => {
+        const shown = asDrawn(piece, gap);
+        return {
+          i,
+          badness: Math.min(compactness(shown) / MIN_FAT, smallest > 0 ? Math.abs(polygonArea(shown)) / smallest : 1),
+        };
+      })
+      .filter((d) => d.badness < 1)
+      .sort((a, b) => a.badness - b.badness);
+
+    // The first one that has somewhere to go. A piece shares an edge with nobody when the
+    // pieces beside it were themselves merged away, and giving up there used to abandon every
+    // other splinter behind it — a profile kept one at five hundredths of a percent that way.
+    let merged = false;
+    for (const {i: worst} of wanting) {
+      // Whichever neighbour makes the fattest union of the two.
+      let best = null;
+      for (let i = 0; i < out.length; i++) {
+        if (i === worst) continue;
+        const joined = sew(out[worst], out[i]) ?? sew(out[i], out[worst]);
+        if (!joined || polygonArea(joined.points) <= 0) continue;
+        const fat = compactness(asDrawn(joined, gap));
+        if (!best || fat > best.fat) best = {fat, i, joined};
+      }
+      if (!best) continue;
+      out = out.filter((_, i) => i !== worst && i !== best.i).concat([best.joined]);
+      merged = true;
+      break;
     }
-    if (!best) break;
-    out = out.filter((_, i) => i !== worst && i !== best.i).concat([best.joined]);
+    if (!merged) break;
   }
   return out;
 }
 
-export function carve(polygon, {random = () => 1, quads = 0, least = Infinity} = {}) {
+// `least` is the size above which a shape is cut across the middle before being clipped from
+// its edge. `smallest` is the size below which a finished piece is given back to a neighbour
+// rather than drawn on its own, and `gap` is how wide the seam along a chord will be opened —
+// needed here because a piece is judged at the size it will be drawn, not the size it was cut.
+export function carve(polygon, {random = () => 1, quads = 0, least = Infinity, smallest = 0, gap = 0} = {}) {
   if (polygon.length < 3) return null;
   const whole = {points: polygon, cuts: polygon.map(() => false)};
   const pieces = divide(whole, least).flatMap((part) => clip(part.points, part.cuts, {random, quads}));
-  return absorb(pieces.filter((piece) => piece.points.length >= 3 && polygonArea(piece.points) > 0));
+  return absorb(
+    pieces.filter((piece) => piece.points.length >= 3 && polygonArea(piece.points) > 0),
+    smallest,
+    gap,
+  );
 }

@@ -21,7 +21,8 @@ import {randomLcg} from "d3-random";
 import {carve} from "../src/carve.js";
 import {openEdges} from "../src/triangulate.js";
 import {compactness, polygonArea} from "../src/polygon.js";
-import {DEFAULTS, faceShapes} from "../src/shapes.js";
+import {faceShapes, withDefaults} from "../src/shapes.js";
+import {VERSION} from "./fixture.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 
@@ -40,11 +41,20 @@ function fixtures() {
     .filter((file) => file.endsWith(".outline.json"))
     .map((file) => file.slice(0, -".outline.json".length))
     .sort()
-    .map((name) => ({
-      name,
-      outline: JSON.parse(readFileSync(join(FIXTURES, `${name}.outline.json`), "utf8")),
-      expected: JSON.parse(readFileSync(join(FIXTURES, `${name}.expected.json`), "utf8")),
-    }));
+    .map((name) => {
+      // Read defensively: a fixture half-written, hand-edited or saved without its expected
+      // half used to throw while the cases were being gathered, and node then reported no
+      // tests at all rather than one failing case.
+      try {
+        return {
+          name,
+          outline: JSON.parse(readFileSync(join(FIXTURES, `${name}.outline.json`), "utf8")),
+          expected: JSON.parse(readFileSync(join(FIXTURES, `${name}.expected.json`), "utf8")),
+        };
+      } catch (error) {
+        return {name, unreadable: error.message};
+      }
+    });
 }
 
 const area = (rings) =>
@@ -77,11 +87,14 @@ test("fixtures exist", () => {
   );
 });
 
-for (const {name, outline, expected} of cases) {
+for (const {name, outline, expected, unreadable} of cases) {
   test(name, async (t) => {
+    assert.ok(!unreadable, `${name} could not be read: ${unreadable}`);
+    assert.equal(outline.version, VERSION, `${name} was written by another version of the format`);
+    assert.equal(expected.version, VERSION, `${name} was written by another version of the format`);
     // Read from the library rather than copied, or the day a default moves the test goes on
     // measuring against the old one and says everything is well.
-    const options = {...DEFAULTS, ...(outline.options ?? {})};
+    const options = withDefaults(outline.options ?? {});
     const slice = options.slice * Math.min(outline.width, outline.height);
     const tolerance = options.tolerance;
     const replayed = faceShapes(outline, options);
@@ -143,6 +156,8 @@ for (const {name, outline, expected} of cases) {
             random: randomLcg(seed),
             quads: options.quads,
             least: options.bulk * outline.width * outline.height,
+            smallest: options.sliver * outline.width * outline.height,
+            gap: slice,
           });
           assert.ok(pieces?.length, `${name} ${shape.region} #${shape.id} carved into nothing at seed ${seed}`);
           const total = pieces.reduce((sum, piece) => sum + polygonArea(piece.points), 0);
@@ -243,6 +258,8 @@ for (const {name, outline, expected} of cases) {
             random,
             quads: options.quads,
             least: options.bulk * outline.width * outline.height,
+            smallest: options.sliver * outline.width * outline.height,
+            gap: slice,
           }) ?? [];
         for (const piece of pieces) {
           const opened = openEdges(piece.points, piece.cuts, slice);

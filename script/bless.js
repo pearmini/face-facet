@@ -12,7 +12,7 @@
 // inside what the suite allows, but enough that every number here is rewritten. Pressing Save in
 // the browser again is the better move where that is convenient; this is for when it is not.
 
-import {readFileSync, readdirSync, writeFileSync} from "node:fs";
+import {existsSync, readFileSync, readdirSync, writeFileSync} from "node:fs";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {faceShapes} from "../src/shapes.js";
@@ -44,7 +44,12 @@ for (const name of names) {
   });
   const path = join(FIXTURES, `${name}.expected.json`);
   const text = toText(expected);
-  const before = readFileSync(path, "utf8");
+  // An outline whose expected half is missing is exactly the case this is for, so the old
+  // contents are read only if there are any.
+  const before = existsSync(path) ? readFileSync(path, "utf8") : null;
   writeFileSync(path, text);
-  console.log(`${name}: ${before === text ? "unchanged" : `rewritten (${(text.length / 1024).toFixed(1)} KB)`}`);
+  const size = `${(text.length / 1024).toFixed(1)} KB`;
+  console.log(
+    `${name}: ${before === null ? `written (${size})` : before === text ? "unchanged" : `rewritten (${size})`}`,
+  );
 }

@@ -113,7 +113,7 @@ function spreadTriangulation(polygon) {
   return best?.triangles ?? null;
 }
 
-export function triangulate(polygon) {
+function triangulate(polygon) {
   if (polygon.length <= MAX_EXACT) {
     const spread = spreadTriangulation(polygon);
     if (spread) return spread;
@@ -127,102 +127,7 @@ export function triangulate(polygon) {
   return triangles;
 }
 
-function edgeKey(a, b) {
-  return a < b ? `${a}-${b}` : `${b}-${a}`;
-}
-
-function buildAdjacency(triangles) {
-  const edgeMap = new Map();
-  for (let ti = 0; ti < triangles.length; ti++) {
-    const tri = triangles[ti];
-    for (let e = 0; e < 3; e++) {
-      const key = edgeKey(tri[e], tri[(e + 1) % 3]);
-      if (!edgeMap.has(key)) edgeMap.set(key, []);
-      edgeMap.get(key).push(ti);
-    }
-  }
-  const pairs = [];
-  for (const [key, tris] of edgeMap) {
-    if (tris.length === 2) {
-      const [v1, v2] = key.split("-").map(Number);
-      pairs.push({t1: tris[0], t2: tris[1], edge: [v1, v2]});
-    }
-  }
-  return pairs;
-}
-
-// Index of the directed edge u->v along a ring, or -1.
-function findEdge(ring, u, v) {
-  for (let i = 0, n = ring.length; i < n; i++) {
-    if (ring[i] === u && ring[(i + 1) % n] === v) return i;
-  }
-  return -1;
-}
-
-// Sews two rings along a shared edge, dropping it. Returns null when the edge is not on the
-// boundary of both, which happens once earlier merges have buried it inside a polygon.
-function mergePolygonsByEdge(p1, p2, [ev1, ev2]) {
-  let i = findEdge(p1, ev1, ev2);
-  let [a, b] = [ev1, ev2];
-  if (i < 0) {
-    i = findEdge(p1, ev2, ev1);
-    [a, b] = [ev2, ev1];
-  }
-  if (i < 0) return null;
-
-  const j = findEdge(p2, b, a);
-  if (j < 0) return null;
-
-  const n1 = p1.length;
-  const n2 = p2.length;
-  const result = [];
-  for (let k = 0; k < n1; k++) result.push(p1[(i + 1 + k) % n1]); // b … a
-  for (let k = 1; k < n2 - 1; k++) result.push(p2[(j + 1 + k) % n2]); // a … b, ends excluded
-  return result;
-}
-
-function shuffle(array, random) {
-  const result = [...array];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-
-// Merges adjacent triangles into larger polygons at random, so a region reads as a mix of
-// triangles and bigger facets. Merges chain: a polygon can keep absorbing neighbours.
-export function mergeTriangles(triangles, {random, rate = 0}) {
-  if (rate <= 0) return triangles.map((tri) => [...tri]);
-  const polygons = triangles.map((tri) => [...tri]);
-  const owner = triangles.map((_, i) => i);
-  const alive = new Set(polygons.keys());
-
-  for (const {t1, t2, edge} of shuffle(buildAdjacency(triangles), random)) {
-    if (random() > rate) continue;
-    const a = owner[t1];
-    const b = owner[t2];
-    if (a === b) continue;
-    const merged = mergePolygonsByEdge(polygons[a], polygons[b], edge);
-    if (!merged) continue;
-    polygons[a] = merged;
-    for (let k = 0; k < owner.length; k++) if (owner[k] === b) owner[k] = a;
-    alive.delete(b);
-  }
-
-  return [...alive].map((i) => polygons[i]);
-}
-
-// Pulls a triangle back from the cuts that made it, leaving the edges it inherited from the
-// shape's own outline exactly where they are.
-//
-// So the silhouette stays whole and gaps appear only along the cuts, which is what a shape
-// broken into facets looks like. Which edges are cuts is known rather than guessed: the
-// triangles are indices into the shape, so an edge between neighbouring indices came from the
-// outline and any other was a cut.
-//
-// Both triangles either side of a cut pull back by half, so the gap between them is the whole.
-export function openCuts(triangle, polygon, distance) {
+function openCuts(triangle, polygon, distance) {
   const points = triangle.map((i) => polygon[i]);
   const n = polygon.length;
   const cuts = triangle.map((a, k) => {
@@ -305,7 +210,7 @@ export function openEdges(points, cuts, distance) {
 // removing any of its corners would take a neighbouring triangle apart too.
 //
 // `least` is the smallest a cut triangle may be, and `gap` the width that opens between them.
-export function withoutNeedles(polygon, least, gap) {
+export function withoutNeedles(polygon, least, gap, floor = 0) {
   let out = polygon;
   for (let guard = polygon.length; guard > 0 && out.length > 3; guard--) {
     const n = out.length;
@@ -324,7 +229,14 @@ export function withoutNeedles(polygon, least, gap) {
       }
     }
     if (corner < 0) break;
-    out = out.filter((_, i) => i !== corner);
+    const next = out.filter((_, i) => i !== corner);
+    // A corner may be carrying a needle and still be most of the shape. On a veil, a lobe of
+    // hair that the separation pass had already worn down to the 45% it is allowed to keep lost
+    // another third here, finishing at 31% of where it was placed — and the seam it had been
+    // retreating to open came out at 23.8px of the 41.3px asked for. Removing a needle is not
+    // worth that; the shape keeps its corner and the needle with it.
+    if (floor > 0 && Math.abs(polygonArea(next)) < floor) break;
+    out = next;
   }
   return out;
 }
