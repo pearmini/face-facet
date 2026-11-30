@@ -282,9 +282,11 @@ export function faceShapes(traced, options = {}) {
     outlines.forEach((outline, i) => {
       // The same floor the separation pass keeps, against the same size it keeps it against, so
       // that between them the two cannot take more of a shape than either is allowed to.
-      const floor = placedArea[i] * keep;
-      const pruned = prune(outline.points, (slice * span) / 2, floor);
-      outline.points = withoutNeedles(pruned, sliver * width * height, slice * span, floor);
+      // Named for what it is, and not `floor`: that option is a count of corners, and a second
+      // meaning for the word inside the loop that uses both is a trap worth not setting.
+      const least = placedArea[i] * keep;
+      const pruned = prune(outline.points, (slice * span) / 2, least);
+      outline.points = withoutNeedles(pruned, sliver * width * height, slice * span, least);
     });
     const separated = separate(
       outlines.map((outline) => outline.points),

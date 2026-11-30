@@ -113,7 +113,7 @@ function spreadTriangulation(polygon) {
   return best?.triangles ?? null;
 }
 
-export function triangulate(polygon) {
+function triangulate(polygon) {
   if (polygon.length <= MAX_EXACT) {
     const spread = spreadTriangulation(polygon);
     if (spread) return spread;

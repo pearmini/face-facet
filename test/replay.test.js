@@ -21,7 +21,7 @@ import {randomLcg} from "d3-random";
 import {carve} from "../src/carve.js";
 import {openEdges} from "../src/triangulate.js";
 import {compactness, polygonArea} from "../src/polygon.js";
-import {DEFAULTS, faceShapes} from "../src/shapes.js";
+import {faceShapes, withDefaults} from "../src/shapes.js";
 import {VERSION} from "./fixture.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
@@ -94,7 +94,7 @@ for (const {name, outline, expected, unreadable} of cases) {
     assert.equal(expected.version, VERSION, `${name} was written by another version of the format`);
     // Read from the library rather than copied, or the day a default moves the test goes on
     // measuring against the old one and says everything is well.
-    const options = {...DEFAULTS, ...(outline.options ?? {})};
+    const options = withDefaults(outline.options ?? {});
     const slice = options.slice * Math.min(outline.width, outline.height);
     const tolerance = options.tolerance;
     const replayed = faceShapes(outline, options);

@@ -47,7 +47,7 @@ function furthestFrom(points, index) {
 // half reduced separately, so every edge is measured — including the one joining the last point
 // back to the first, which a plain polyline pass never looks at — and the result does not
 // depend on the arbitrary index the contour tracer happened to start at.
-export function simplify(points, tolerance) {
+function simplify(points, tolerance) {
   const n = points.length;
   if (n < 3) return points.slice();
 
