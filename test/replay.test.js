@@ -1,0 +1,300 @@
+// The library, tested against what a browser actually drew.
+//
+// Each fixture in test/fixtures holds the outlines one machine traced from a photograph, and
+// everything the pipeline then made of them. Nothing below the tracing step touches a model or
+// an image, so replaying those outlines here must reproduce that picture exactly — which is
+// what makes a bug seen in somebody else's browser something this suite can hold on to.
+//
+// What is asserted is the handful of rules the drawing must never break, each of which has been
+// broken at least once. What is merely reported is everything a deliberate change to the
+// drawing is expected to move: piece counts, how fat the pieces are, how evenly sized. A
+// tuning pass is supposed to change those, so failing on them would only teach us to ignore
+// the suite.
+
+import assert from "node:assert/strict";
+import {readFileSync, readdirSync} from "node:fs";
+import {dirname, join} from "node:path";
+import test from "node:test";
+import {fileURLToPath} from "node:url";
+import polygonClipping from "polygon-clipping";
+import {randomLcg} from "d3-random";
+import {carve} from "../src/carve.js";
+import {openEdges} from "../src/triangulate.js";
+import {compactness, polygonArea} from "../src/polygon.js";
+import {DEFAULTS, faceShapes} from "../src/shapes.js";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
+
+// Areas are compared as a share of the shape rather than in square pixels, because a hat and an
+// iris are four orders of magnitude apart and one tolerance cannot serve both.
+const SLACK = 1e-6;
+
+function fixtures() {
+  let names;
+  try {
+    names = readdirSync(FIXTURES);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((file) => file.endsWith(".outline.json"))
+    .map((file) => file.slice(0, -".outline.json".length))
+    .sort()
+    .map((name) => ({
+      name,
+      outline: JSON.parse(readFileSync(join(FIXTURES, `${name}.outline.json`), "utf8")),
+      expected: JSON.parse(readFileSync(join(FIXTURES, `${name}.expected.json`), "utf8")),
+    }));
+}
+
+const area = (rings) =>
+  rings.reduce((sum, ring) => sum + polygonArea(ring[0]) - ring.slice(1).reduce((h, r) => h + polygonArea(r), 0), 0);
+
+// A degenerate ring throws rather than returning nothing, and a ring that cannot be intersected
+// has proved nothing either way — so the caller says which answer counts as a failure. Asking
+// "do these overlap?" that is a large number; asking "is this one inside that one?" it is nought.
+// Sharing one sentinel between the two quietly turned the containment check into a formality.
+function intersection(a, b, onFailure) {
+  try {
+    return area(polygonClipping.intersection([a], [b]));
+  } catch {
+    return onFailure;
+  }
+}
+
+const drawn = (list) => list.filter((shape) => !shape.feature && shape.type === "polygon");
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length ? sorted[sorted.length >> 1] : 0;
+};
+
+const cases = fixtures();
+
+test("fixtures exist", () => {
+  assert.ok(
+    cases.length > 0,
+    `no fixtures in test/fixtures. Run \`npm run dev\`, open a case and press Save to write one.`,
+  );
+});
+
+for (const {name, outline, expected} of cases) {
+  test(name, async (t) => {
+    // Read from the library rather than copied, or the day a default moves the test goes on
+    // measuring against the old one and says everything is well.
+    const options = {...DEFAULTS, ...(outline.options ?? {})};
+    const slice = options.slice * Math.min(outline.width, outline.height);
+    const tolerance = options.tolerance;
+    const replayed = faceShapes(outline, options);
+
+    // 1. The replay reproduces what the browser drew.
+    //
+    // This one comes first because every check below is only worth as much as this one: if the
+    // same outlines stop giving the same picture, no measurement taken here says anything about
+    // what anybody else sees.
+    //
+    // Compared structurally, and then to a tolerance rather than bit for bit. `Math.hypot`,
+    // `atan2`, `cos` and `sin` are all implementation-defined in ECMAScript, and the library
+    // leans on all four — so the browser's engine and this one disagree in the last bit or two,
+    // which is a drift of about 1e-13 on a coordinate of 400. A tolerance of a millionth of a
+    // pixel is six orders of magnitude tighter than anything visible and seven looser than the
+    // noise. A real change to the drawing moves corners by pixels and trips this at once; a
+    // change that flips a decision somewhere shows up as a different shape or piece count,
+    // which is caught before any number is compared.
+    await t.test("reproduces what the browser drew", () => {
+      let worst = {drift: 0, at: ""};
+      const walk = (is, was, at) => {
+        if (Array.isArray(was)) {
+          assert.ok(Array.isArray(is), `${at}: expected a list, got ${typeof is}`);
+          assert.equal(is.length, was.length, `${at}: ${is.length} entries where the browser had ${was.length}`);
+          was.forEach((item, i) => walk(is[i], item, `${at}[${i}]`));
+        } else if (was && typeof was === "object") {
+          assert.deepEqual(Object.keys(is).sort(), Object.keys(was).sort(), `${at}: different fields`);
+          for (const key of Object.keys(was)) walk(is[key], was[key], `${at}.${key}`);
+        } else if (typeof was === "number") {
+          const drift = Math.abs(is - was);
+          if (drift > worst.drift) worst = {drift, at, is, was};
+          assert.ok(drift <= 1e-6, `${at}: ${is} where the browser had ${was}`);
+        } else {
+          assert.equal(is, was, `${at}`);
+        }
+      };
+      for (const key of ["lobes", "placements", "shapes", "triangles"]) {
+        walk(JSON.parse(JSON.stringify(replayed[key])), expected[key], key);
+      }
+      assert.deepEqual(replayed.notes, expected.notes, "the separation pass gave up somewhere else");
+      t.diagnostic(
+        worst.drift
+          ? `widest drift from the browser ${worst.drift.toExponential(1)}px at ${worst.at}`
+          : `identical to the browser, bit for bit`,
+      );
+    });
+
+    // 2. The pieces of a shape are that shape, cut up: all of it, and none of it twice.
+    //
+    // `carve` cut a concave quad along the diagonal outside it, so its pieces covered 12626
+    // square pixels of a 5560 pixel shape and one piece lay wholly inside its neighbour. Tried
+    // at several seeds, because which pieces come off is a seeded choice and the rule has to
+    // hold for all of them, not for the one the picture happens to use.
+    await t.test("carves every outline into a partition of it", () => {
+      for (const shape of drawn(replayed.shapes)) {
+        const whole = polygonArea(shape.points);
+        for (const seed of [1, 42, 7777]) {
+          const pieces = carve(shape.points, {
+            random: randomLcg(seed),
+            quads: options.quads,
+            least: options.bulk * outline.width * outline.height,
+          });
+          assert.ok(pieces?.length, `${name} ${shape.region} #${shape.id} carved into nothing at seed ${seed}`);
+          const total = pieces.reduce((sum, piece) => sum + polygonArea(piece.points), 0);
+          assert.ok(
+            Math.abs(total - whole) <= whole * SLACK,
+            `${name} ${shape.region} #${shape.id} seed ${seed}: pieces cover ${total.toFixed(1)} of ${whole.toFixed(1)}`,
+          );
+          for (let i = 0; i < pieces.length; i++) {
+            for (let j = i + 1; j < pieces.length; j++) {
+              const shared = intersection(pieces[i].points, pieces[j].points, Infinity);
+              assert.ok(
+                shared <= whole * SLACK,
+                `${name} ${shape.region} #${shape.id} seed ${seed}: two pieces overlap by ${shared.toFixed(1)}`,
+              );
+            }
+          }
+        }
+      }
+    });
+
+    // 3. No shape crosses another.
+    //
+    // This is what the separation pass exists to guarantee, and it is the thing reported broken
+    // most often: hair over the nose, hair over a veil, a hat over hair.
+    await t.test("keeps the shapes off one another", () => {
+      const shapes = drawn(replayed.shapes);
+      const worst = [];
+      for (let i = 0; i < shapes.length; i++) {
+        for (let j = i + 1; j < shapes.length; j++) {
+          const shared = intersection(shapes[i].points, shapes[j].points, Infinity);
+          if (shared <= 0) continue;
+          const allowed = Math.min(polygonArea(shapes[i].points), polygonArea(shapes[j].points)) * tolerance;
+          if (shared > allowed) {
+            worst.push(
+              `${shapes[i].region} #${shapes[i].id} x ${shapes[j].region} #${shapes[j].id} = ${shared.toFixed(1)}px² ` +
+                `(allowed ${allowed.toFixed(1)})`,
+            );
+          }
+        }
+      }
+      assert.deepEqual(worst, [], `shapes overlap:\n  ${worst.join("\n  ")}`);
+    });
+
+    // 4. A piece stays inside the shape it came from.
+    await t.test("keeps every piece within its own outline", () => {
+      const byId = new Map(drawn(replayed.shapes).map((shape) => [shape.id, shape]));
+      for (const piece of drawn(replayed.triangles)) {
+        const shape = byId.get(piece.shape);
+        assert.ok(shape, `${name}: piece of ${piece.region} points at shape #${piece.shape}, which is not there`);
+        const own = polygonArea(piece.points);
+        const inside = intersection(piece.points, shape.points, 0);
+        assert.ok(
+          own - inside <= own * 0.02,
+          `${name} ${piece.region} #${piece.shape}: ${(100 * (1 - inside / own)).toFixed(1)}% of a piece lies outside its shape`,
+        );
+      }
+    });
+
+    // 5. Every cut has its gap opened.
+    //
+    // Twice I "fixed" a runaway mitered corner by sliding it along its ray, and twice the gaps
+    // collapsed to between nothing and seven hundredths of a slice while every other measure
+    // looked fine. Both times the pictures still passed every other check here.
+    //
+    // Measured where the gap is actually made: `openEdges` pulls each chord back by half a
+    // slice, so the test re-runs the carving — same seed, same order, so the same stream of
+    // choices — and watches each chord move. Two things make this the right place to look
+    // rather than the distance between finished pieces. A piece's other edges are the shape's
+    // own outline, and two pieces can pass as close as the shape is narrow with nothing wrong.
+    // And where two chords meet at a corner, pieces that never shared a chord come nearer than
+    // a slice to one another: on the fleece, 13.8px of a 28.4px slice, which is geometry, not a
+    // fault.
+    //
+    // The floor is four tenths rather than a whole half because a corner that would have to
+    // travel too far is left where it stands, and a chord with one corner held moves half as
+    // far at its middle. Across the ten cases 117 chords move between 0.503 and 2.6 halves,
+    // median 1.36, so nothing sits near the floor — while the bug this is here for would read
+    // between 0 and 0.14.
+    await t.test("opens the gap along every cut", () => {
+      const shapes = drawn(replayed.shapes);
+      for (const [i, piece] of drawn(replayed.triangles).entries()) {
+        for (const other of drawn(replayed.triangles).slice(i + 1)) {
+          if (other.shape !== piece.shape) continue;
+          const shared = intersection(piece.points, other.points, Infinity);
+          assert.ok(shared <= 1, `${name} shape #${piece.shape}: two drawn pieces overlap by ${shared.toFixed(1)}px²`);
+        }
+      }
+
+      // The shapes are carved in the order they were placed, which is the order they are
+      // returned in reversed — they are flipped at the end so the big ones are painted first.
+      const random = randomLcg(options.seed);
+      const drawnPieces = drawn(replayed.triangles);
+      let at = 0;
+      let worst = Infinity;
+      for (const shape of [...shapes].reverse()) {
+        const pieces =
+          carve(shape.points, {
+            random,
+            quads: options.quads,
+            least: options.bulk * outline.width * outline.height,
+          }) ?? [];
+        for (const piece of pieces) {
+          const opened = openEdges(piece.points, piece.cuts, slice);
+          // If this does not line up, the re-run has drifted from the pipeline and every
+          // measurement below it is meaningless, so it is checked rather than assumed.
+          const drew = drawnPieces[at++];
+          assert.equal(drew.shape, shape.id, `${name}: re-carving fell out of step at piece ${at - 1}`);
+          assert.deepEqual(
+            opened.map((p) => p.map((v) => Math.round(v * 1e6))),
+            drew.points.map((p) => p.map((v) => Math.round(v * 1e6))),
+            `${name} shape #${shape.id}: re-carving gave a different piece`,
+          );
+          for (let k = 0; k < piece.points.length; k++) {
+            if (!piece.cuts[k]) continue;
+            const was = piece.points;
+            const mid = (list, a, b) => [(list[a][0] + list[b][0]) / 2, (list[a][1] + list[b][1]) / 2];
+            const before = mid(was, k, (k + 1) % was.length);
+            const after = mid(opened, k, (k + 1) % opened.length);
+            const moved = Math.hypot(after[0] - before[0], after[1] - before[1]) / (slice / 2);
+            worst = Math.min(worst, moved);
+            assert.ok(
+              moved >= 0.4,
+              `${name} shape #${shape.id}: a cut moved ${(moved * slice) / 2}px, ` +
+                `${moved.toFixed(3)} of the half-slice it was asked for`,
+            );
+          }
+        }
+      }
+      assert.equal(
+        at,
+        drawnPieces.length,
+        `${name}: re-carving made ${at} pieces where the picture has ${drawnPieces.length}`,
+      );
+      t.diagnostic(
+        `narrowest cut gap ${worst.toFixed(3)} of a half-slice (${((worst * slice) / 2).toFixed(1)}px of ${(slice / 2).toFixed(1)}px)`,
+      );
+    });
+
+    // Everything a deliberate change is meant to move. Reported, never asserted.
+    const pieces = drawn(replayed.triangles);
+    const fats = pieces.map((piece) => compactness(piece.points));
+    const areas = pieces.map((piece) => polygonArea(piece.points));
+    const was = drawn(expected.triangles);
+    t.diagnostic(
+      `${pieces.length} pieces from ${drawn(replayed.shapes).length} shapes` +
+        (was.length === pieces.length ? "" : ` (was ${was.length})`),
+    );
+    t.diagnostic(
+      `fatness median ${median(fats).toFixed(3)}, worst ${Math.min(...fats).toFixed(3)}; ` +
+        `size spread ${(Math.max(...areas) / Math.min(...areas)).toFixed(0)}x; ` +
+        `${fats.filter((f) => f < 0.2).length} pieces under 0.2`,
+    );
+    if (replayed.notes.length) for (const note of replayed.notes) t.diagnostic(`note: ${note}`);
+  });
+}

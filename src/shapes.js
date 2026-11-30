@@ -1,7 +1,6 @@
 import {fitEllipse} from "./ellipse.js";
-import {grow, maskToContours} from "./contour.js";
 import {decompose} from "./decompose.js";
-import {overlapArea, polygonArea, ringsArea} from "./polygon.js";
+import {overlapArea, polygonArea} from "./polygon.js";
 import {bestCover} from "./cover.js";
 import {separate} from "./separate.js";
 import {prune, simplifyTo} from "./simplify.js";
@@ -9,20 +8,12 @@ import {openEdges, withoutNeedles} from "./triangulate.js";
 import {randomLcg} from "d3-random";
 import {carve} from "./carve.js";
 
-function openRing(ring) {
-  const [fx, fy] = ring[0];
-  const [lx, ly] = ring[ring.length - 1];
-  return fx === lx && fy === ly ? ring.slice(0, -1) : ring;
-}
-
-// The mask comes back at the model's own resolution, so its contours are lifted into image
-// space before anything is fitted to them: a rotated ellipse cannot be scaled after the fact.
-function contoursInImageSpace(mask, width, height, inset = 0) {
+// The rings were traced at the model's own resolution, so they are lifted into image space
+// before anything is fitted to them: a rotated ellipse cannot be scaled after the fact.
+function inImageSpace(parts, mask, width, height) {
   const sx = width / mask.width;
   const sy = height / mask.height;
-  return maskToContours(grow(mask, -inset)).map((rings) =>
-    rings.map((ring) => openRing(ring).map(([x, y]) => [x * sx, y * sy])),
-  );
+  return parts.map((rings) => rings.map((ring) => ring.map(([x, y]) => [x * sx, y * sy])));
 }
 
 // Splitting works on a roughly traced outline rather than every step marching squares left:
@@ -88,6 +79,27 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
   return fallback ?? simplifyTo(ring, ceiling);
 }
 
+// Every option the pipeline takes, with its default, in one place. `inset` is spent before
+// `faceShapes` is reached — it is counted in mask pixels, so it belongs to the tracing — but
+// it is listed here with the rest so there is one place to read them from and one to change.
+export const DEFAULTS = {
+  floor: 3,
+  ceiling: 4,
+  limit: 24,
+  solidity: 0.65,
+  tolerance: 0.005,
+  gain: 0.04,
+  slice: 0.024,
+  seam: 0.035,
+  keep: 0.45,
+  speck: 0.0015,
+  sliver: 0.001,
+  bulk: 0.05,
+  quads: 0.25,
+  seed: 42,
+  inset: 0,
+};
+
 // floor and ceiling are the fewest and the most points a shape may be drawn with, and within
 // that range the most is taken. A shape that cannot clear its neighbours anywhere in it is
 // given more, up to limit, and then only as few as it takes. solidity is
@@ -112,29 +124,16 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
 // four-sided rather than as a triangle, and seed fixes which ones do, so the same photo gives
 // the same picture twice.
 //
-// inset pulls every region edge in by that many mask pixels before it is traced.
-export function faceShapes(
-  regions,
-  {
-    width,
-    height,
-    floor = 3,
-    ceiling = 4,
-    limit = 24,
-    solidity = 0.65,
-    tolerance = 0.005,
-    gain = 0.04,
-    slice = 0.024,
-    seam = 0.035,
-    keep = 0.45,
-    speck = 0.0015,
-    sliver = 0.001,
-    bulk = 0.05,
-    quads = 0.25,
-    seed = 42,
-    inset = 0,
-  } = {},
-) {
+//
+// `traced` is what `traceRegions` hands back: the regions as plain geometry, carrying the size
+// of the image they were traced from. Nothing here touches a mask or a photograph, so the same
+// `traced` always gives the same picture, on any machine.
+export function faceShapes(traced, options = {}) {
+  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, quads, seed} = {
+    ...DEFAULTS,
+    ...options,
+  };
+  const {width, height, regions} = traced;
   const random = randomLcg(seed);
   // Why the separation pass left anything crossing, for the dev page to print.
   const notes = [];
@@ -146,7 +145,8 @@ export function faceShapes(
 
   // The features go first: they are the smallest and they carry the likeness, so they keep
   // their shape and the regions around them give way.
-  for (const [name, region] of Object.entries(regions)) {
+  for (const region of regions) {
+    const name = region.name;
     switch (region.type) {
       case "circle": {
         features.push({
@@ -168,7 +168,7 @@ export function faceShapes(
         // Every part the mask traces, not only the first: an ear is one part, a pair of
         // glasses is two lenses under a single label. A part comes back as its outline
         // followed by its holes, so the ring wanted is the first of each.
-        const parts = contoursInImageSpace(region.mask, width, height).filter((rings) => rings?.[0]?.length >= 3);
+        const parts = inImageSpace(region.rings, region.mask, width, height).filter((rings) => rings?.[0]?.length >= 3);
         // Speckle in the mask traces as its own part and fits its own shape — a pair of
         // glasses came back as two lenses and a dot a pixel across. Anything this much smaller
         // than the biggest part of the same region is not a part of it.
@@ -201,13 +201,16 @@ export function faceShapes(
   const parts = [];
   const lobes = [];
   const triangles = [];
-  for (const [name, region] of Object.entries(regions)) {
+  for (const region of regions) {
     if (region.type !== "contour") continue;
-    const traced = contoursInImageSpace(region.mask, width, height);
-    for (const rings of traced) {
-      if (rings[0].length >= 3) contours.push({type: "polygon", region: name, points: rings[0]});
+    const name = region.name;
+    const asTraced = inImageSpace(region.rings, region.mask, width, height);
+    for (const part of asTraced) {
+      if (part[0].length >= 3) contours.push({type: "polygon", region: name, points: part[0]});
     }
-    const pulled = inset ? contoursInImageSpace(region.mask, width, height, inset) : traced;
+    // The pulled-in tracing where there was an inset, and the outline as traced where there
+    // was not: at nought the two are the same tracing.
+    const pulled = region.pulled ? inImageSpace(region.pulled, region.mask, width, height) : asTraced;
     for (const rings of pulled) {
       const rough = rings.map((ring) => simplifyTo(ring, ROUGH_POINTS)).filter((ring) => ring.length >= 3);
       if (!rough.length) continue;
@@ -232,7 +235,11 @@ export function faceShapes(
     const polygon = fewestPoints(part.ring, placed, {floor, ceiling, limit, tolerance, gain});
     if (!polygon || polygon.length < 3) continue;
     placed.push(polygon);
-    outlines.push({type: "polygon", region: part.name, feature: false, points: polygon});
+    // Numbered as it is placed, and the number sticks. Several shapes share a region — a head of
+    // hair comes apart into lobes, all of them called hair — so the region does not say which
+    // shape a piece was cut from, and without that the pieces cannot be checked against the
+    // outline they came from.
+    outlines.push({type: "polygon", region: part.name, feature: false, id: outlines.length, points: polygon});
   }
 
   // Adding corners cannot always keep two regions off each other, so whatever overlap is left
@@ -292,7 +299,18 @@ export function faceShapes(
       const points = openEdges(piece.points, piece.cuts, slice * span);
       // A needle that survived losing its corner is one whose corners the neighbouring
       // pieces also use, so there is nothing to drop but the piece itself.
-      triangles.push({type: "polygon", region: outline.region, feature: false, points});
+      // Which of the piece's edges are chords the carving made, and which it inherited from the
+      // shape's own outline. The gap is opened along the chords and nowhere else, so this is
+      // what tells a seam between two pieces from a piece's own silhouette — and a renderer
+      // that wants to draw the two differently needs it as much as a test that checks them.
+      triangles.push({
+        type: "polygon",
+        region: outline.region,
+        feature: false,
+        shape: outline.id,
+        cuts: piece.cuts,
+        points,
+      });
     }
   }
 

@@ -1,0 +1,4 @@
+# Written by the Save button and by script/bless.js, in a shape of their own: the outlines on
+# one line because nobody reads a traced ring, the rest laid out so a diff of the pieces that
+# were drawn is legible. Reformatting them would undo that and rewrite a megabyte and a half.
+test/fixtures
