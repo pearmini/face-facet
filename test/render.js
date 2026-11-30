@@ -381,6 +381,10 @@ export function renderReport({width, height, shapes = [], placements = [], trian
   const span = Math.min(width, height);
   const flat = shapes.filter((shape) => !shape.feature && shape.points);
   const put = placements.filter((shape) => !shape.feature && shape.points);
+  // Paired by id, not by position. The placements are taken before the speck filter runs, so
+  // the two lists are different lengths — 30 against 5 on the glasses — and matching them up
+  // in order compared each shape with somebody else's placement.
+  const placedById = new Map(put.filter((shape) => shape.id !== undefined).map((shape) => [shape.id, shape]));
   const pieces = triangles.filter((shape) => !shape.feature && shape.points);
   const lines = [`${width}x${height}  seam ${(0.035 * span).toFixed(1)}px  slice ${(0.024 * span).toFixed(1)}px`];
 
@@ -421,12 +425,10 @@ export function renderReport({width, height, shapes = [], placements = [], trian
     return longest ? (2 * area(points)) / longest : 0;
   };
 
-  // Shapes, with what the placement and the separation pass between them did to each. Matched
-  // by order, since a prune can change the corner count and index-to-index corner comparisons
-  // are then meaningless.
+  // Shapes, with what the placement and the separation pass between them did to each.
   lines.push("shapes (as placed -> as drawn):");
   flat.forEach((shape, i) => {
-    const was = put[i];
+    const was = placedById.get(shape.id) ?? (shape.id === undefined ? put[i] : undefined);
     const kept = was ? ((100 * area(shape.points)) / area(was.points)).toFixed(0) + "%" : "?";
     lines.push(
       `  ${shape.region.padEnd(6)} ${was ? was.points.length : "?"}pt -> ${String(shape.points.length).padStart(2)}pt  ` +

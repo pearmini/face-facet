@@ -2,14 +2,14 @@ import {faceLandmarks} from "./landmarks.js";
 import {faceSegments} from "./segments.js";
 import {faceRegions} from "./regions.js";
 import {traceRegions} from "./trace.js";
-import {DEFAULTS, faceShapes} from "./shapes.js";
+import {faceShapes, withDefaults} from "./shapes.js";
 
 // The options and their defaults live in shapes.js and are passed straight through. Listing
 // them again here, as this once did, put the same fourteen numbers in two files and made the
 // ones in shapes.js unreachable through `facet` — so the two could disagree and only the dead
 // copy would say so.
 export async function facet(image, options = {}) {
-  const {inset} = {...DEFAULTS, ...options};
+  const {inset} = withDefaults(options);
   const width = image.naturalWidth ?? image.width;
   const height = image.naturalHeight ?? image.height;
   const {landmarks, irisConnections} = await faceLandmarks(image);

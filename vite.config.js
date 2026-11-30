@@ -9,14 +9,23 @@ const FIXTURES = resolve(import.meta.dirname, "test/fixtures");
 // The page is the only thing that can produce one. Both models run in the browser, and their
 // answers depend on the machine — so the outlines a fixture records are the outlines of
 // whoever clicked the button, which is exactly the point. Nothing on the Node side ever writes
-// one: `script/shoot.js` keeps to `shots/`, which is not checked in, and it passes its own
-// `root`, so Vite looks for a config inside `test/`, finds none, and never loads this plugin.
+// one from a photograph: `script/shoot.js` only takes screenshots. `script/bless.js` does
+// rewrite the expected half of a fixture, but it recomputes it from outlines already saved
+// here rather than tracing a picture of its own.
 function saveFixture() {
   return {
     name: "save-fixture",
     configureServer(server) {
       server.middlewares.use("/fixture", (request, response, next) => {
         if (request.method !== "POST") return next();
+        // Only from the dev page itself. A dev server answers on localhost to whatever is
+        // running in the browser, so without this any other page open at the time could
+        // overwrite a fixture.
+        const from = request.headers.origin;
+        if (from && from !== `http://${request.headers.host}` && from !== `https://${request.headers.host}`) {
+          response.statusCode = 403;
+          return response.end(JSON.stringify({ok: false, error: `not from this page: ${from}`}));
+        }
         // Decoded as one stream rather than chunk by chunk. A body runs to a couple of hundred
         // kilobytes and arrives in pieces, and a character split across two of them comes back
         // as U+FFFD if each piece is turned into text on its own — the notes are full of em

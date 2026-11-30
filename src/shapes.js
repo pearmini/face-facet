@@ -100,6 +100,18 @@ export const DEFAULTS = {
   inset: 0,
 };
 
+// Spreading the caller's options over the defaults is not the same as declaring the defaults in
+// the signature, and the difference bites where nobody looks: `{...DEFAULTS, ...{seed: undefined}}`
+// copies the undefined across, so an option a caller merely mentioned beats the default it meant
+// to keep. `randomLcg(undefined)` then seeds itself from `Math.random()` — eight of the ten test
+// portraits came out differently from one run to the next — and `{seam: undefined}` leaves the gap
+// NaN and quietly redraws the picture.
+export function withDefaults(options = {}) {
+  const merged = {...DEFAULTS};
+  for (const key of Object.keys(options)) if (options[key] !== undefined) merged[key] = options[key];
+  return merged;
+}
+
 // floor and ceiling are the fewest and the most points a shape may be drawn with, and within
 // that range the most is taken. A shape that cannot clear its neighbours anywhere in it is
 // given more, up to limit, and then only as few as it takes. solidity is
@@ -129,10 +141,8 @@ export const DEFAULTS = {
 // of the image they were traced from. Nothing here touches a mask or a photograph, so the same
 // `traced` always gives the same picture, on any machine.
 export function faceShapes(traced, options = {}) {
-  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, quads, seed} = {
-    ...DEFAULTS,
-    ...options,
-  };
+  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, quads, seed} =
+    withDefaults(options);
   const {width, height, regions} = traced;
   const random = randomLcg(seed);
   // Why the separation pass left anything crossing, for the dev page to print.
@@ -269,10 +279,13 @@ export function faceShapes(traced, options = {}) {
   const placedArea = outlines.map((outline) => polygonArea(outline.points));
 
   for (let round = 0; round < 2; round++) {
-    for (const outline of outlines) {
-      const pruned = prune(outline.points, (slice * span) / 2);
-      outline.points = withoutNeedles(pruned, sliver * width * height, slice * span);
-    }
+    outlines.forEach((outline, i) => {
+      // The same floor the separation pass keeps, against the same size it keeps it against, so
+      // that between them the two cannot take more of a shape than either is allowed to.
+      const floor = placedArea[i] * keep;
+      const pruned = prune(outline.points, (slice * span) / 2, floor);
+      outline.points = withoutNeedles(pruned, sliver * width * height, slice * span, floor);
+    });
     const separated = separate(
       outlines.map((outline) => outline.points),
       {fixed: placed.slice(0, features.length), gap: seam * span, floor: keep, notes, start: placedArea},
@@ -294,11 +307,16 @@ export function faceShapes(traced, options = {}) {
     // chord, or a triangle when no trapezoid can. A trapezoid costs the shape two corners and a
     // triangle one, so the quiet four-sided pieces come off first and the triangles are left for
     // the corners nothing else could cover.
-    const pieces = carve(outline.points, {random, quads, least: bulk * width * height}) ?? [];
+    const pieces =
+      carve(outline.points, {
+        random,
+        quads,
+        least: bulk * width * height,
+        smallest: sliver * width * height,
+        gap: slice * span,
+      }) ?? [];
     for (const piece of pieces) {
       const points = openEdges(piece.points, piece.cuts, slice * span);
-      // A needle that survived losing its corner is one whose corners the neighbouring
-      // pieces also use, so there is nothing to drop but the piece itself.
       // Which of the piece's edges are chords the carving made, and which it inherited from the
       // shape's own outline. The gap is opened along the chords and nowhere else, so this is
       // what tells a seam between two pieces from a piece's own silhouette — and a renderer

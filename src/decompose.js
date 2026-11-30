@@ -19,7 +19,7 @@ function convexHull(points) {
 
 // How solid a shape is: its area against the smallest convex outline around it. One for
 // anything convex, falling away as it hollows out.
-export function convexity(points) {
+function convexity(points) {
   const hull = polygonArea(convexHull(points));
   return hull > 0 ? Math.min(1, polygonArea(points) / hull) : 1;
 }

@@ -4,7 +4,10 @@ async function ensureModel() {
   if (!loadPromise) {
     loadPromise = (async () => {
       const {pipeline} = await import("@huggingface/transformers");
-      const hasWebGPU = typeof navigator !== "undefined" && !!navigator.gpu && !!(await navigator.gpu.requestAdapter().catch(() => null));
+      const hasWebGPU =
+        typeof navigator !== "undefined" &&
+        !!navigator.gpu &&
+        !!(await navigator.gpu.requestAdapter().catch(() => null));
       // The device may vary with the machine, the precision may not. Choosing fp32 on a GPU and
       // the quantised weights without one is choosing a different model, and a different model
       // draws a different face: lobes appear and vanish between one machine and the next, and

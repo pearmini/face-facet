@@ -48,19 +48,3 @@ export function compactness(points) {
   if (!perimeter) return 0;
   return (4 * Math.PI * polygonArea(points)) / (perimeter * perimeter);
 }
-
-// Pulls a polygon in towards its centre so neighbouring facets read as separate shapes
-// instead of one continuous surface.
-export function shrink(points, amount) {
-  if (!amount) return points;
-  let cx = 0;
-  let cy = 0;
-  for (const [x, y] of points) {
-    cx += x;
-    cy += y;
-  }
-  cx /= points.length;
-  cy /= points.length;
-  const k = 1 - amount;
-  return points.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
-}

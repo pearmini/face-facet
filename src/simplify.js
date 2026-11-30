@@ -1,3 +1,4 @@
+import {polygonArea} from "./polygon.js";
 function pointLineDistance([px, py], [ax, ay], [bx, by]) {
   const dx = bx - ax;
   const dy = by - ay;
@@ -114,13 +115,26 @@ function offset(points, i) {
 // `least` is how far a corner must stand off to be worth keeping. Half the gap that opens
 // between triangles is the natural measure: a triangle thinner than that is pulled back further
 // than its own width when the gap opens, and comes out inside out.
-export function prune(points, least) {
+//
+// `floor` is how small the shape may get in the process. The distance alone is no guide to what
+// a corner is worth, because it is measured against the picture while the corner belongs to the
+// shape: on a veil 1334 pixels wide the gap is 28, and a lobe of hair four tenths of a percent
+// of the frame had a corner standing 14 pixels off its chord and carrying half the shape. By
+// the letter of the rule it was not really a corner; it was half the lobe. Dropping it left the
+// shape at 50%, and the separation pass — which does keep a floor, but measures it against what
+// it was handed — ground that down to 39% of where the shape was placed. The seam it was trying
+// to open came out at 23.8px against the 41.3px it was asking for.
+//
+// So a corner that is nearly in line is still kept when the shape cannot spare it.
+export function prune(points, least, floor = 0) {
   let out = points;
   while (out.length > 3) {
     let worst = 0;
     for (let i = 1; i < out.length; i++) if (offset(out, i) < offset(out, worst)) worst = i;
     if (offset(out, worst) >= least) break;
-    out = out.filter((_, i) => i !== worst);
+    const next = out.filter((_, i) => i !== worst);
+    if (floor > 0 && Math.abs(polygonArea(next)) < floor) break;
+    out = next;
   }
   return out;
 }
