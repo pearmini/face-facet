@@ -79,6 +79,27 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
   return fallback ?? simplifyTo(ring, ceiling);
 }
 
+// Every option the pipeline takes, with its default, in one place. `inset` is spent before
+// `faceShapes` is reached — it is counted in mask pixels, so it belongs to the tracing — but
+// it is listed here with the rest so there is one place to read them from and one to change.
+export const DEFAULTS = {
+  floor: 3,
+  ceiling: 4,
+  limit: 24,
+  solidity: 0.65,
+  tolerance: 0.005,
+  gain: 0.04,
+  slice: 0.024,
+  seam: 0.035,
+  keep: 0.45,
+  speck: 0.0015,
+  sliver: 0.001,
+  bulk: 0.05,
+  quads: 0.25,
+  seed: 42,
+  inset: 0,
+};
+
 // floor and ceiling are the fewest and the most points a shape may be drawn with, and within
 // that range the most is taken. A shape that cannot clear its neighbours anywhere in it is
 // given more, up to limit, and then only as few as it takes. solidity is
@@ -107,25 +128,11 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
 // `traced` is what `traceRegions` hands back: the regions as plain geometry, carrying the size
 // of the image they were traced from. Nothing here touches a mask or a photograph, so the same
 // `traced` always gives the same picture, on any machine.
-export function faceShapes(
-  traced,
-  {
-    floor = 3,
-    ceiling = 4,
-    limit = 24,
-    solidity = 0.65,
-    tolerance = 0.005,
-    gain = 0.04,
-    slice = 0.024,
-    seam = 0.035,
-    keep = 0.45,
-    speck = 0.0015,
-    sliver = 0.001,
-    bulk = 0.05,
-    quads = 0.25,
-    seed = 42,
-  } = {},
-) {
+export function faceShapes(traced, options = {}) {
+  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, quads, seed} = {
+    ...DEFAULTS,
+    ...options,
+  };
   const {width, height, regions} = traced;
   const random = randomLcg(seed);
   // Why the separation pass left anything crossing, for the dev page to print.

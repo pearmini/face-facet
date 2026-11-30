@@ -21,7 +21,7 @@ import {randomLcg} from "d3-random";
 import {carve} from "../src/carve.js";
 import {openEdges} from "../src/triangulate.js";
 import {compactness, polygonArea} from "../src/polygon.js";
-import {faceShapes} from "../src/shapes.js";
+import {DEFAULTS, faceShapes} from "../src/shapes.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 
@@ -50,13 +50,15 @@ function fixtures() {
 const area = (rings) =>
   rings.reduce((sum, ring) => sum + polygonArea(ring[0]) - ring.slice(1).reduce((h, r) => h + polygonArea(r), 0), 0);
 
-function intersection(a, b) {
+// A degenerate ring throws rather than returning nothing, and a ring that cannot be intersected
+// has proved nothing either way — so the caller says which answer counts as a failure. Asking
+// "do these overlap?" that is a large number; asking "is this one inside that one?" it is nought.
+// Sharing one sentinel between the two quietly turned the containment check into a formality.
+function intersection(a, b, onFailure) {
   try {
     return area(polygonClipping.intersection([a], [b]));
   } catch {
-    // A degenerate ring throws rather than returning nothing, and a shape that cannot be
-    // intersected cannot be shown not to overlap, so it counts against us.
-    return Infinity;
+    return onFailure;
   }
 }
 
@@ -77,9 +79,11 @@ test("fixtures exist", () => {
 
 for (const {name, outline, expected} of cases) {
   test(name, async (t) => {
-    const options = outline.options ?? {};
-    const slice = (options.slice ?? 0.024) * Math.min(outline.width, outline.height);
-    const tolerance = options.tolerance ?? 0.005;
+    // Read from the library rather than copied, or the day a default moves the test goes on
+    // measuring against the old one and says everything is well.
+    const options = {...DEFAULTS, ...(outline.options ?? {})};
+    const slice = options.slice * Math.min(outline.width, outline.height);
+    const tolerance = options.tolerance;
     const replayed = faceShapes(outline, options);
 
     // 1. The replay reproduces what the browser drew.
@@ -137,8 +141,8 @@ for (const {name, outline, expected} of cases) {
         for (const seed of [1, 42, 7777]) {
           const pieces = carve(shape.points, {
             random: randomLcg(seed),
-            quads: options.quads ?? 0.25,
-            least: (options.bulk ?? 0.05) * outline.width * outline.height,
+            quads: options.quads,
+            least: options.bulk * outline.width * outline.height,
           });
           assert.ok(pieces?.length, `${name} ${shape.region} #${shape.id} carved into nothing at seed ${seed}`);
           const total = pieces.reduce((sum, piece) => sum + polygonArea(piece.points), 0);
@@ -148,7 +152,7 @@ for (const {name, outline, expected} of cases) {
           );
           for (let i = 0; i < pieces.length; i++) {
             for (let j = i + 1; j < pieces.length; j++) {
-              const shared = intersection(pieces[i].points, pieces[j].points);
+              const shared = intersection(pieces[i].points, pieces[j].points, Infinity);
               assert.ok(
                 shared <= whole * SLACK,
                 `${name} ${shape.region} #${shape.id} seed ${seed}: two pieces overlap by ${shared.toFixed(1)}`,
@@ -168,7 +172,7 @@ for (const {name, outline, expected} of cases) {
       const worst = [];
       for (let i = 0; i < shapes.length; i++) {
         for (let j = i + 1; j < shapes.length; j++) {
-          const shared = intersection(shapes[i].points, shapes[j].points);
+          const shared = intersection(shapes[i].points, shapes[j].points, Infinity);
           if (shared <= 0) continue;
           const allowed = Math.min(polygonArea(shapes[i].points), polygonArea(shapes[j].points)) * tolerance;
           if (shared > allowed) {
@@ -189,7 +193,7 @@ for (const {name, outline, expected} of cases) {
         const shape = byId.get(piece.shape);
         assert.ok(shape, `${name}: piece of ${piece.region} points at shape #${piece.shape}, which is not there`);
         const own = polygonArea(piece.points);
-        const inside = intersection(piece.points, shape.points);
+        const inside = intersection(piece.points, shape.points, 0);
         assert.ok(
           own - inside <= own * 0.02,
           `${name} ${piece.region} #${piece.shape}: ${(100 * (1 - inside / own)).toFixed(1)}% of a piece lies outside its shape`,
@@ -222,14 +226,14 @@ for (const {name, outline, expected} of cases) {
       for (const [i, piece] of drawn(replayed.triangles).entries()) {
         for (const other of drawn(replayed.triangles).slice(i + 1)) {
           if (other.shape !== piece.shape) continue;
-          const shared = intersection(piece.points, other.points);
+          const shared = intersection(piece.points, other.points, Infinity);
           assert.ok(shared <= 1, `${name} shape #${piece.shape}: two drawn pieces overlap by ${shared.toFixed(1)}px²`);
         }
       }
 
       // The shapes are carved in the order they were placed, which is the order they are
       // returned in reversed — they are flipped at the end so the big ones are painted first.
-      const random = randomLcg(options.seed ?? 42);
+      const random = randomLcg(options.seed);
       const drawnPieces = drawn(replayed.triangles);
       let at = 0;
       let worst = Infinity;
@@ -237,8 +241,8 @@ for (const {name, outline, expected} of cases) {
         const pieces =
           carve(shape.points, {
             random,
-            quads: options.quads ?? 0.25,
-            least: (options.bulk ?? 0.05) * outline.width * outline.height,
+            quads: options.quads,
+            least: options.bulk * outline.width * outline.height,
           }) ?? [];
         for (const piece of pieces) {
           const opened = openEdges(piece.points, piece.cuts, slice);

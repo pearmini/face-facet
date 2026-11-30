@@ -17,6 +17,11 @@ function saveFixture() {
     configureServer(server) {
       server.middlewares.use("/fixture", (request, response, next) => {
         if (request.method !== "POST") return next();
+        // Decoded as one stream rather than chunk by chunk. A body runs to a couple of hundred
+        // kilobytes and arrives in pieces, and a character split across two of them comes back
+        // as U+FFFD if each piece is turned into text on its own — the notes are full of em
+        // dashes, so a fixture would be saved quietly corrupted.
+        request.setEncoding("utf8");
         let body = "";
         request.on("data", (chunk) => (body += chunk));
         request.on("end", () => {

@@ -34,7 +34,10 @@
   save.onclick = async () => {
     const name = select.value;
     const current = cases[name];
-    if (!current.result) return say("nothing to save yet");
+    // `outlines` is null when the landmarker found no face, and a fixture without them has
+    // nothing to replay — so that is checked rather than the result merely being present.
+    if (!current.result?.outlines)
+      return say(current.result ? "no face found — nothing to save" : "nothing to save yet");
     save.disabled = true;
     say("saving…");
     try {

@@ -23,12 +23,18 @@ const median = (values) => {
   return sorted.length ? sorted[sorted.length >> 1] : 0;
 };
 
+// An intersection comes back as parts, each its outline followed by its holes. Counting only
+// the outlines overstates anything hollow — a pair of glasses is a ring, and the eye inside it
+// is not part of the lens.
+const area = (parts) =>
+  parts.reduce((sum, rings) => sum + polygonArea(rings[0]) - rings.slice(1).reduce((h, r) => h + polygonArea(r), 0), 0);
+
 function overlap(rings) {
   let total = 0;
   for (let i = 0; i < rings.length; i++) {
     for (let j = i + 1; j < rings.length; j++) {
       try {
-        for (const part of polygonClipping.intersection([rings[i]], [rings[j]])) total += polygonArea(part[0]);
+        total += area(polygonClipping.intersection([rings[i]], [rings[j]]));
       } catch {
         // A ring too degenerate to intersect is reported as a shape, not silently counted.
       }
@@ -71,6 +77,12 @@ for (const name of names) {
   const fats = pieces.map((piece) => compactness(piece.points));
   const areas = pieces.map((piece) => polygonArea(piece.points));
   every.push(...fats);
+  // Math.min of nothing is Infinity and the spread of nothing is NaN, which read as measurements
+  // rather than as the absence of one.
+  if (!pieces.length) {
+    console.log(`${name.padEnd(widths[0])}  ${String(shapes.length).padStart(widths[1])}  nothing drawn`);
+    continue;
+  }
 
   // Pieces of one shape are supposed to touch along their cuts, so they are only ever measured
   // against their own siblings — two pieces of different shapes overlapping is the other column.
