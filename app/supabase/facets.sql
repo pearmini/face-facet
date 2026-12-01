@@ -1,0 +1,81 @@
+-- The archive: portraits people chose to share.
+--
+-- Run in the Supabase SQL editor of the bairui-studio project, alongside bio-glyph's `faces`
+-- and Name2Tree's `trees`.
+--
+-- Two halves to a row. `pieces` is the drawing — small, rounded, asked for by every list query.
+-- `outlines` is the replay input `faceShapes` needs to reproduce the geometry exactly: around
+-- 90KB, read only when one portrait is opened. Postgres TOASTs anything over a couple of
+-- kilobytes, compressing it and moving it out of the main table, and never decompresses a
+-- column that was not selected — so keeping the big half in the row costs the grid nothing, and
+-- saves a storage bucket, a compression step, a two-phase upload and an orphan sweep.
+--
+-- No photograph is stored, at any size. The only image is a thumbnail of the finished drawing.
+
+create table if not exists public.facets (
+  id             uuid primary key default gen_random_uuid(),
+  version        int not null default 1,
+  width          int not null,
+  height         int not null,
+  inset          real not null default 0,
+  seed           int not null default 42,
+  options        jsonb not null default '{}'::jsonb,
+  pieces         jsonb not null,
+  palette_domain jsonb,
+  outlines       jsonb not null,
+  thumb_path     text,
+  browser_id     text not null check (char_length(browser_id) >= 8),
+  created_at     timestamptz not null default now(),
+
+  -- Server-side, which is the difference from bio-glyph: its size caps lived in the client and
+  -- so were advice rather than limits. A face makes a dozen to thirty pieces; 400 is room for
+  -- an unrecognisable future and still far from anything that could fill a table.
+  constraint pieces_count check (jsonb_array_length(pieces) between 1 and 400),
+  constraint pieces_size check (pg_column_size(pieces) < 65536),
+  constraint outlines_size check (pg_column_size(outlines) < 2097152),
+  constraint options_size check (pg_column_size(options) < 4096)
+);
+
+-- Matches the keyset paging in facetsApi.js, including the tiebreak: two portraits can land in
+-- the same millisecond, and a cursor that is not unique skips rows.
+create index if not exists facets_created_idx on public.facets (created_at desc, id desc);
+
+alter table public.facets enable row level security;
+
+drop policy if exists facets_select_public on public.facets;
+create policy facets_select_public on public.facets
+  for select to anon, authenticated using (true);
+
+drop policy if exists facets_insert_public on public.facets;
+create policy facets_insert_public on public.facets
+  for insert to anon, authenticated with check (jsonb_array_length(pieces) >= 1);
+
+-- Delete your own, where "your own" is a random id this browser made up and sends in a header.
+-- Worth being plain about: the header is client-supplied and browser_id is readable through the
+-- public select, so this is a convenience, not a protection. Fine for an archive of drawings.
+drop policy if exists facets_delete_own on public.facets;
+create policy facets_delete_own on public.facets
+  for delete to anon, authenticated
+  using (
+    browser_id = coalesce((current_setting('request.headers', true)::json ->> 'x-browser-id'), '')
+  );
+
+grant select, insert, delete on public.facets to anon, authenticated;
+
+-- A soft brake on flooding. Advisory for the same reason the delete policy is: browser_id is
+-- whatever the client says. Making it real would mean a server holding the service key, which
+-- is the one piece of backend this design would be worth adding.
+create or replace function public.facets_rate_limit() returns trigger
+language plpgsql security definer as $$
+begin
+  if (select count(*) from public.facets
+      where browser_id = new.browser_id and created_at > now() - interval '1 hour') >= 60 then
+    raise exception 'too many portraits from this browser in the last hour';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists facets_rate_limit_trigger on public.facets;
+create trigger facets_rate_limit_trigger before insert on public.facets
+  for each row execute function public.facets_rate_limit();

@@ -2,3 +2,6 @@
 # one line because nobody reads a traced ring, the rest laid out so a diff of the pieces that
 # were drawn is legible. Reformatting them would undo that and rewrite a megabyte and a half.
 test/fixtures
+
+# Build output.
+app/dist

@@ -1,0 +1,7 @@
+# Build output, not source.
+dist
+app/dist
+
+# Fixture data, and the throwaway scripts that live in the gitignored shots/ folder.
+test/fixtures
+shots

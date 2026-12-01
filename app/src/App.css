@@ -1,0 +1,257 @@
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The archive is the one page that scrolls; everywhere else the stage is the window. */
+.app--scroll {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* `env(safe-area-inset-*)` works because index.html asks for `viewport-fit=cover`; bio-glyph
+   used these insets without it, so they only half-applied on a notched phone. */
+.bar {
+  flex: none;
+  padding: max(0.6rem, env(safe-area-inset-top, 0px)) 1rem 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.wordmark {
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  user-select: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: none;
+  font-size: 1rem;
+}
+
+.bar__link {
+  margin-left: auto;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 1rem max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.sheet {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 1rem max(2rem, env(safe-area-inset-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+}
+
+.panel {
+  width: min(100%, 34rem);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-items: center;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(1.6rem, 6vw, 2.4rem);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  margin: 0 auto;
+  max-width: 30rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: center;
+}
+
+.btn {
+  padding: 0.7rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+  display: inline-block;
+}
+
+.btn--dark {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.btn[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.linkish {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: 0.85rem;
+  padding: 0;
+}
+
+/* A rounded rectangle keeping the photograph's own proportions, rather than bio-glyph's circle.
+   Faces make tall pictures, and a circular mask would both crop them and clip the arc the
+   pieces fly in along, which is the thing worth seeing. */
+.viewport {
+  width: min(80vmin, 420px);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #efe9dd;
+  display: grid;
+  place-items: center;
+}
+
+.viewport--art {
+  background: var(--paper);
+  width: min(86vmin, 460px);
+}
+
+.viewport__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  /* Mirrored so moving left moves left. The capture mirrors too, so the portrait matches the
+     face that was being arranged. */
+  transform: scaleX(-1);
+}
+
+.viewport--waiting {
+  position: relative;
+}
+
+.viewport__frozen {
+  width: 100%;
+  display: block;
+  filter: saturate(0.4) brightness(1.05);
+  opacity: 0.65;
+}
+
+.reveal {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.progress {
+  width: min(80vmin, 420px);
+  height: 3px;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress__bar {
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.2s linear;
+}
+
+.notice {
+  margin: 0;
+  max-width: 30rem;
+  color: var(--ink);
+  background: #f3ead6;
+  border-radius: 10px;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-items: center;
+  width: 100%;
+}
+
+.report__note {
+  width: 100%;
+  min-height: 4.5rem;
+  resize: vertical;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+
+.grid {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.card {
+  position: relative;
+}
+
+.card__link {
+  display: block;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.card__art {
+  width: 100%;
+  height: auto;
+  display: block;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+}
+
+.card__remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  line-height: 1;
+  font-size: 16px;
+}
+
+.sentinel {
+  height: 1px;
+}
