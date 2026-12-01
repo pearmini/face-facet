@@ -1,6 +1,13 @@
 let loadPromise = null;
 
-async function ensureModel() {
+// Exported for the same reason as the landmarker's loader, and with more at stake: this is the
+// model that costs seconds, and it is tens of megabytes before it costs anything at all.
+//
+// `onProgress` is handed straight to Transformers.js as its `progress_callback`, and only the
+// call that actually starts the load can be heard — the pipeline is built once and shared, so a
+// later caller passing a callback is asking about a download that is already over. It is left
+// off entirely when nobody is listening, so the unobserved path is the one this always had.
+export async function loadSegmenter({onProgress} = {}) {
   if (!loadPromise) {
     loadPromise = (async () => {
       const {pipeline} = await import("@huggingface/transformers");
@@ -15,6 +22,7 @@ async function ensureModel() {
       const segmenter = await pipeline("image-segmentation", "Xenova/face-parsing", {
         ...(hasWebGPU ? {device: "webgpu"} : null),
         dtype: "fp32",
+        ...(onProgress ? {progress_callback: onProgress} : null),
       });
       return segmenter;
     })();
@@ -30,7 +38,7 @@ function toInput(image) {
 }
 
 export async function faceSegments(image) {
-  const segmenter = await ensureModel();
+  const segmenter = await loadSegmenter();
   const segmentation = await segmenter(toInput(image));
   return segmentation.map(({label, mask}) => ({
     label,
