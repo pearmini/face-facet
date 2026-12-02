@@ -330,7 +330,12 @@ export default function App() {
               lead={
                 gallery &&
                 (saved ? (
-                  <Link className="btn btn--dark" to={`/facet/${saved}`}>
+                  /* To the gallery pointing at the new card, not to the portrait's own page.
+                     Its own page is the picture you are already looking at, full size, so
+                     "see it" led back to where you stood. What somebody wants to see after
+                     adding one is that it is in there, among the others. The fragment names
+                     the card, so the browser scrolls to it and `:target` rings it. */
+                  <Link className="btn btn--dark" to={`/gallery#facet-${saved}`}>
                     Added — see it
                   </Link>
                 ) : (

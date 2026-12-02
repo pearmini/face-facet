@@ -475,6 +475,41 @@
   background: var(--paper);
 }
 
+/* The card you were just sent to, by /gallery#facet-<id>. See GalleryPage.jsx for why this is
+   a class and not `:target`, which is what it looks like it should be.
+
+   An outline rather than a border, because a border would take 3px out of the card's width and
+   push its neighbours into a different grid position than every other row sits at. */
+.card--ringed {
+  /* `content-visibility: auto` on every card brings paint containment with it, and paint
+     containment clips to the card's own box — so the ring, which is drawn outside that box,
+     came out as four corner marks and nothing along the edges. Turned off for the one card
+     being pointed at; the saving it gives up is one card's worth. */
+  content-visibility: visible;
+}
+
+.card--ringed .card__link {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* Only a hint of movement, and only for people who have not asked for less of it: the ring is
+   what says "this one", the lift just stops it looking like a mistake. */
+@media (prefers-reduced-motion: no-preference) {
+  .card--ringed {
+    animation: card-arrive 0.5s ease-out;
+  }
+}
+
+@keyframes card-arrive {
+  from {
+    transform: scale(0.97);
+  }
+  to {
+    transform: none;
+  }
+}
+
 .card__remove {
   position: absolute;
   top: 6px;

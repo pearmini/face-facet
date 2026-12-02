@@ -78,9 +78,12 @@ function Card({card, id}) {
   );
 }
 
-function Cell({card, id, to, onRemove}) {
+function Cell({card, id, to, onRemove, ringed}) {
   return (
-    <li className="card">
+    // Named, so /gallery#facet-<id> can point at this card. The prefix is there because an id
+    // has to start with a letter to be a valid fragment, and an example's id is its name while
+    // a saved one's is a uuid.
+    <li className={`card${ringed ? " card--ringed" : ""}`} id={`facet-${id}`}>
       {/* Named, so a screen reader hears "Open the Veil portrait" rather than ten identical
           links, and so hovering a card tells you what it is. */}
       <Link to={to} className="card__link" aria-label={`Open the ${card.label ?? "saved"} portrait`} title={card.label}>
@@ -139,6 +142,28 @@ export default function GalleryPage() {
     return () => observer.disconnect();
   }, [more, done]);
 
+  // Which card to ring, read once from the address: /gallery#facet-<id>.
+  //
+  // A class rather than the `:target` pseudo-class, which is what this ought to be and does
+  // not work here. A document's target element is resolved when the fragment is navigated to,
+  // and at that moment the community cards are still a request away — an element that appears
+  // later never becomes the target, so the ring simply never drew. Checked, rather than
+  // assumed: `getComputedStyle` reported `outline-style: none` on the card it had scrolled to.
+  const [ringed] = useState(() => window.location.hash.slice(1));
+
+  // For the same reason, the scroll has to happen here: by the time the card exists the
+  // browser has long since given up looking for it.
+  //
+  // `settled` rather than `cards`, so this runs when the first page lands and not again when
+  // scrolling loads another — otherwise reaching the bottom of the gallery would keep yanking
+  // you back up to a card you have already seen.
+  useEffect(() => {
+    if (!settled || !ringed) return;
+    // `instant`, not `smooth`: a smooth scroll down a long gallery takes seconds, and the
+    // whole point is to answer "did it go in?" immediately.
+    document.getElementById(ringed)?.scrollIntoView({block: "center", behavior: "instant"});
+  }, [settled, ringed]);
+
   const remove = async (card) => {
     if (!window.confirm("Remove this portrait from the gallery?")) return;
     try {
@@ -168,7 +193,13 @@ export default function GalleryPage() {
           <h2 className="section__title">Examples</h2>
           <ul className="grid">
             {examples.map((example) => (
-              <Cell key={example.name} id={example.name} card={example} to={`/facet/${example.name}`} />
+              <Cell
+                key={example.name}
+                id={example.name}
+                card={example}
+                to={`/facet/${example.name}`}
+                ringed={ringed === `facet-${example.name}`}
+              />
             ))}
           </ul>
         </section>
@@ -193,6 +224,7 @@ export default function GalleryPage() {
                     id={card.id}
                     card={card}
                     to={`/facet/${card.id}`}
+                    ringed={ringed === `facet-${card.id}`}
                     onRemove={card.mine ? () => remove(card) : undefined}
                   />
                 ))}
