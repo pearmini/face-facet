@@ -103,7 +103,10 @@ export function faceRegions(faces, segmentation, irisConnections, {width, height
   const regions = {};
   // One face arrives as the landmarks themselves rather than a list, which is what every
   // caller passed before there could be more than one.
-  const all = Array.isArray(faces?.[0]) ? faces : faces ? [faces] : [];
+  // `faces?.length`, not `faces`: an empty array is truthy, so a plain `faces ?` turned the
+  // no-face case — the very one this guard is here for — into a list of one face with no
+  // landmarks in it, and the loop below then read `.x` off nothing.
+  const all = Array.isArray(faces?.[0]) ? faces : faces?.length ? [faces] : [];
 
   // Segmentation-based regions first, so the landmark features paint over them.
   if (segmentation) {
@@ -126,6 +129,17 @@ export function faceRegions(faces, segmentation, irisConnections, {width, height
     const arms = Math.max(2, Math.round(Math.min(glasses.width, glasses.height) / 100));
     lenses = grow(grow(glasses, -arms), arms);
   }
+
+  // Which face each column of the glasses mask belongs to, decided once for the picture.
+  //
+  // A span alone is not enough to decide it. The spans are padded, so two faces standing close
+  // together have overlapping ones, and `maskWhere` copies rather than consumes — so a column
+  // inside both spans used to be handed to both faces, and each split it at its own bridge
+  // into a spurious lens sitting over the other person's eye. In this repository's own two-face
+  // photograph the margin was 16px in a 900px image. A column therefore goes to the single
+  // nearest face, and to no one at all when it falls outside every span: a pair of glasses in
+  // the frame whose wearer the landmarker never found is not the lone detected face's.
+  const owner = lenses && columnOwners(all, lenses.width);
 
   all.forEach((landmarks, i) => {
     // `nose` for the first face, `nose#2` for the second. See the note above.
@@ -150,7 +164,7 @@ export function faceRegions(faces, segmentation, irisConnections, {width, height
       //
       // Skipped outright for a lone face, so a portrait of one person is cut exactly where it
       // was cut before: a span is an approximation, and there is nothing to separate.
-      const mine = all.length === 1 ? lenses : maskWhere(lenses, within(columnSpan(landmarks, lenses.width)));
+      const mine = maskWhere(lenses, (x) => owner(x) === i);
       const bridge = landmarks[BRIDGE] ?? landmarks[6];
       const [left, right] = splitMask(mine, (bridge?.x ?? 0.5) * mine.width);
       regions[named("leftGlass")] = {type: "ellipse", mask: left, hollow: true};
@@ -180,7 +194,33 @@ function columnSpan(landmarks, width) {
   return [(min - pad) * width, (max + pad) * width];
 }
 
-const within =
-  ([from, to]) =>
-  (x) =>
-    x >= from && x <= to;
+// The face each column belongs to, or -1 for a column that belongs to none of them.
+//
+// Nearest centre among the faces whose span covers the column, so the answer is one face and
+// never two. With a single face this is its span and nothing else, which is the point: the
+// landmarker has a confidence threshold and the segmenter does not, so a second person it
+// never found still has their frames in the mask, and they are not the first person's.
+function columnOwners(faces, width) {
+  const spans = faces.map((landmarks) => columnSpan(landmarks, width));
+  const centres = faces.map((landmarks) => centreX(landmarks) * width);
+  return (x) => {
+    let owner = -1;
+    let nearest = Infinity;
+    for (let i = 0; i < spans.length; i++) {
+      const [from, to] = spans[i];
+      if (x < from || x > to) continue;
+      const distance = Math.abs(x - centres[i]);
+      if (distance < nearest) {
+        nearest = distance;
+        owner = i;
+      }
+    }
+    return owner;
+  };
+}
+
+function centreX(landmarks) {
+  let sum = 0;
+  for (const point of landmarks) sum += point.x;
+  return sum / landmarks.length;
+}
