@@ -1,3 +1,4 @@
+import {recordColumns} from "./record.js";
 import {getSupabase} from "./supabase.js";
 
 // "Looks off?" — a write-only drop box.
@@ -20,17 +21,9 @@ const NOTE_LIMIT = 500;
 export async function addReport(record, note) {
   const supabase = getSupabase();
   if (!supabase) throw new Error("reporting is not configured");
-  const {error} = await supabase.from("reports").insert({
-    version: record.version,
-    width: record.width,
-    height: record.height,
-    inset: record.inset,
-    seed: record.seed,
-    options: record.options,
-    pieces: record.pieces,
-    outlines: record.outlines,
-    note: note ? note.slice(0, NOTE_LIMIT) : null,
-  });
+  const {error} = await supabase
+    .from("reports")
+    .insert({...recordColumns(record), note: note ? note.slice(0, NOTE_LIMIT) : null});
   if (error) throw error;
 }
 

@@ -1,7 +1,7 @@
 import {DEFAULTS} from "face-facet";
 import {domainOf} from "../../../shared/watercolor.js";
 
-export const RECORD_VERSION = 1;
+const RECORD_VERSION = 1;
 
 // What a portrait becomes when it is written down.
 //
@@ -60,6 +60,21 @@ export function toRecord({width, height, inset = 0, options = {}, triangles, out
     // depending on what loaded first.
     palette_domain: domainOf(triangles),
     outlines,
+  };
+}
+
+// The columns a record occupies, so the two writers do not each spell them out. Adding a field
+// to `toRecord` and forgetting one of the inserts is a silent omission, not an error.
+export function recordColumns(record) {
+  return {
+    version: record.version,
+    width: record.width,
+    height: record.height,
+    inset: record.inset,
+    seed: record.seed,
+    options: record.options,
+    pieces: record.pieces,
+    outlines: record.outlines,
   };
 }
 

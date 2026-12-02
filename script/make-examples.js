@@ -17,7 +17,6 @@ import {readFileSync, readdirSync, writeFileSync} from "node:fs";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {faceShapes} from "../src/shapes.js";
-import {domainOf} from "../shared/watercolor.js";
 import {toRecord} from "../app/src/lib/record.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -72,7 +71,7 @@ function bake(name) {
     width: record.width,
     height: record.height,
     pieces: record.pieces,
-    paletteDomain: domainOf(triangles),
+    paletteDomain: record.palette_domain,
   };
 }
 

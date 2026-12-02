@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef} from "react";
 import {bakeSprites, closeSprites} from "./watercolorSprites.js";
 import {startFacetReveal} from "./revealAnimation.js";
 import {domainOf, makePalette} from "../../shared/watercolor.js";
@@ -34,7 +34,6 @@ export default function Reveal({
 }) {
   const slotRef = useRef(null);
   const canvasRef = useRef(null);
-  const [baking, setBaking] = useState(true);
 
   // Read every frame, so dragging a window edge or turning a phone is handled by the next frame
   // rather than by a listener and a re-plan.
@@ -55,7 +54,6 @@ export default function Reveal({
     const abort = new AbortController();
     let stop = null;
     let sprites = null;
-    setBaking(true);
 
     (async () => {
       try {
@@ -66,8 +64,6 @@ export default function Reveal({
         const palette = makePalette(paletteDomain ?? domainOf(triangles));
 
         sprites = await bakeSprites(triangles, {scale: (slotWidth / width) * dpr, palette, signal: abort.signal});
-        if (abort.signal.aborted) return;
-        setBaking(false);
 
         stop = startFacetReveal(canvas, sprites, {width, height, loop, layout, onComplete: onSettled});
       } catch (error) {
@@ -88,20 +84,13 @@ export default function Reveal({
       <canvas ref={canvasRef} className="reveal-layer" aria-hidden="true" />
       <div
         ref={slotRef}
-        className="reveal-slot"
-        // Width capped by a HEIGHT budget as well as by the container, using the picture's own
-        // aspect — which only this knows, since it comes from the photograph. CSS cannot do it
-        // alone: `max-height` clamps a box without feeding back into its width, so it beats
-        // `aspect-ratio` and squashes the picture instead of shrinking it. Multiplying the
-        // budget by the aspect gives the width that makes the height come out right, so a tall
-        // portrait narrows rather than growing down into the buttons.
-        style={{
-          aspectRatio: `${width} / ${height}`,
-          width: `min(100%, calc(var(--slot-max-h, 100vh) * ${(width / height).toFixed(4)}))`,
-        }}
+        className="slot reveal-slot"
+        // Only the datum. The rule that turns a height budget into a width lives in `.slot`,
+        // where CSS can state it once; `aspect-ratio` and `calc()` both take a unitless
+        // custom property, so no arithmetic is needed here at all.
+        style={{"--aspect": width / height}}
         role="img"
         aria-label="A face drawn as geometric washes"
-        data-baking={baking || undefined}
       />
     </>
   );

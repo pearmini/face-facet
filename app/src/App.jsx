@@ -277,7 +277,7 @@ export default function App() {
 
         {phase === "preview" && (
           <div className="panel">
-            <div className="viewport">
+            <div className="slot viewport">
               <video ref={videoRef} className="viewport__video" playsInline muted autoPlay />
             </div>
             <div className="actions">
@@ -296,7 +296,7 @@ export default function App() {
             {/* One spinner, and nothing else. There is no honest progress to show: the
                 segmenter is a single call that returns when it returns, and the bar that used
                 to be here was a guess dressed up as a measurement. */}
-            <div className="viewport viewport--waiting">
+            <div className="slot viewport viewport--waiting">
               <Spinner />
             </div>
           </div>

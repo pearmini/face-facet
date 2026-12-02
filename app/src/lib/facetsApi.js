@@ -1,4 +1,5 @@
 import {getBrowserId} from "./browserId.js";
+import {recordColumns} from "./record.js";
 import {getSupabase} from "./supabase.js";
 
 // The columns a grid needs, and deliberately not `outlines`.
@@ -58,18 +59,11 @@ export async function listFacets({before = null, limit = 24} = {}) {
 export async function getFacet(id) {
   const supabase = getSupabase();
   if (!supabase) return null;
-  const {data, error} = await supabase
-    .from("facets")
-    .select(`${CARD}, version, inset, seed, options, outlines`)
-    .eq("id", id)
-    .maybeSingle();
+  const {data, error} = await supabase.from("facets").select(`${CARD}, options, outlines`).eq("id", id).maybeSingle();
   if (error) throw error;
   if (!data) return null;
   return {
     ...toCard(data),
-    version: data.version,
-    inset: data.inset,
-    seed: data.seed,
     options: data.options ?? {},
     outlines: data.outlines,
   };
@@ -89,18 +83,7 @@ export async function addFacet(record) {
 
   const {data, error} = await supabase
     .from("facets")
-    .insert({
-      version: record.version,
-      width: record.width,
-      height: record.height,
-      inset: record.inset,
-      seed: record.seed,
-      options: record.options,
-      pieces: record.pieces,
-      palette_domain: record.palette_domain,
-      outlines: record.outlines,
-      browser_id: getBrowserId(),
-    })
+    .insert({...recordColumns(record), palette_domain: record.palette_domain, browser_id: getBrowserId()})
     .select("id, created_at")
     .single();
   if (error) throw error;

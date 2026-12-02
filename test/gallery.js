@@ -1,6 +1,6 @@
 // Every fixture drawn as the app would show it, side by side, for choosing one.
 import {faceShapes} from "../src/shapes.js";
-import {bakeSprites, closeSprites} from "../app/src/watercolorSprites.js";
+import {bakeSprites, closeSprites, compositeSprites} from "../app/src/watercolorSprites.js";
 import {PAPER, domainOf, makePalette} from "../shared/watercolor.js";
 
 const names = [
@@ -29,8 +29,7 @@ for (const name of names) {
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, width, height);
-  ctx.globalCompositeOperation = "multiply";
-  for (const s of sprites) ctx.drawImage(s.bitmap, s.rect.x, s.rect.y, s.rect.w, s.rect.h);
+  compositeSprites(ctx, sprites);
   closeSprites(sprites);
   const box = document.createElement("figure");
   box.style.cssText = "margin:0;width:270px";

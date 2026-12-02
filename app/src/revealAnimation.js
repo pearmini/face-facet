@@ -131,12 +131,10 @@ function outsideBy(x, y, width, height) {
  * picture occupies — wherever the page laid its slot out. Everything else works in picture
  * coordinates, so nothing but this function has to know about either.
  */
-export function drawReveal(context, plan, elapsed, opts = {}) {
-  const options = {...DEFAULTS, ...opts};
-  const {width, height, layout, dpr = 1} = options;
+export function drawReveal(context, plan, elapsed, {width, height, layout, dpr = 1, fade: fadeOf = DEFAULTS.fade}) {
   const {stage, portrait} = layout;
   const scale = portrait.w / width;
-  const fade = Math.min(width, height) * options.fade;
+  const fade = Math.min(width, height) * fadeOf;
 
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.globalCompositeOperation = "source-over";
@@ -208,7 +206,7 @@ export function drawReveal(context, plan, elapsed, opts = {}) {
 export function startFacetReveal(canvas, sprites, opts = {}) {
   const options = {...DEFAULTS, ...opts};
   const context = canvas.getContext("2d");
-  const dpr = Math.max(1, Math.min(options.devicePixelRatio ?? window.devicePixelRatio ?? 1, options.maxDpr));
+  const dpr = Math.max(1, Math.min(window.devicePixelRatio ?? 1, options.maxDpr));
   const plan = planReveal(sprites, options);
 
   let raf = 0;
@@ -228,8 +226,9 @@ export function startFacetReveal(canvas, sprites, opts = {}) {
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
 
+    // `options` is already merged; re-spreading it every frame rebuilt an eleven-key object
+    // sixty times a second for values that never change.
     const landed = drawReveal(context, plan, elapsed, {...options, layout, dpr});
-    if (options.onProgress) options.onProgress(landed / Math.max(1, plan.length));
 
     if (landed === plan.length) {
       if (options.onComplete) options.onComplete({canvas, layout, dpr});

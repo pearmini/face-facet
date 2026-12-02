@@ -1,5 +1,6 @@
 import {
   FILTER_REGION,
+  WASH,
   colorOf,
   paperFilterMarkup,
   reachOf,
@@ -213,12 +214,11 @@ async function rasterize(markup) {
  * @param {number} options.scale  bitmap pixels per image pixel
  * @param {(s: object) => string} options.palette  a `makePalette` scale
  * @param {AbortSignal} [options.signal]
- * @param {(done: number, total: number) => void} [options.onEach]
  * @returns {Promise<Sprite[]>}
  */
 export async function bakeSprites(
   shapes,
-  {scale = 1, palette, wobble = 18, grain = 0.08, strokeWidth = 3.5, signal, onEach} = {},
+  {scale = 1, palette, wobble = WASH.wobble, grain = WASH.grain, strokeWidth = WASH.strokeWidth, signal} = {},
 ) {
   const sprites = [];
   for (let index = 0; index < shapes.length; index++) {
@@ -242,9 +242,37 @@ export async function bakeSprites(
     });
     const bitmap = await rasterize(markup);
     sprites.push({bitmap, rect, anchor: anchorOf(shape), index, region: shape.region});
-    if (onEach) onEach(sprites.length, shapes.length);
+  }
+  // Checked again after the loop, not only at the top of it. An abort arriving during the last
+  // rasterize let the loop finish normally and hand back a complete array, which the caller
+  // then dropped on the floor — twenty live ImageBitmaps with no owner. One exit, one owner.
+  if (signal?.aborted) {
+    closeSprites(sprites);
+    throw new DOMException("baking cancelled", "AbortError");
   }
   return sprites;
+}
+
+/**
+ * Draws landed sprites — every piece home, no flight involved.
+ *
+ * Only the loop and the blend, deliberately: the canvas, its transform and the paper under it
+ * are what genuinely differ between callers (one draws at the origin, one at a portrait's
+ * offset inside a larger stage, one at a scale). An earlier version of this owned the
+ * transform too and silently wiped the caller's `translate`.
+ *
+ * Shared because three harnesses each had their own copy of this loop, and this loop IS the
+ * thing they exist to check: change how a landed sprite is drawn and each would have gone on
+ * asserting against its own private idea of "landed", green while measuring the wrong thing.
+ * `drawReveal` keeps its own version because it also has to place and turn each piece.
+ */
+export function compositeSprites(context, sprites) {
+  context.globalAlpha = 1;
+  context.globalCompositeOperation = "multiply";
+  for (const sprite of sprites) {
+    context.drawImage(sprite.bitmap, sprite.rect.x, sprite.rect.y, sprite.rect.w, sprite.rect.h);
+  }
+  context.globalCompositeOperation = "source-over";
 }
 
 /** Releases the bitmaps. Call it on teardown, and on every path that throws one away. */

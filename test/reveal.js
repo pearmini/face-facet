@@ -8,7 +8,7 @@
 // left over from the journey. Runs off a fixture, so no models, no camera, no photograph.
 
 import {faceShapes} from "../src/shapes.js";
-import {bakeSprites, closeSprites} from "../app/src/watercolorSprites.js";
+import {bakeSprites, closeSprites, compositeSprites} from "../app/src/watercolorSprites.js";
 import {drawReveal, planReveal} from "../app/src/revealAnimation.js";
 import {PAPER, domainOf, makePalette} from "../shared/watercolor.js";
 
@@ -74,10 +74,7 @@ function settledPicture() {
   context.fillRect(0, 0, stage.w, stage.h);
   // Same origin the animator draws at, so this is the picture in the same place on the paper.
   context.translate(layout.portrait.x, layout.portrait.y);
-  context.globalCompositeOperation = "multiply";
-  for (const sprite of sprites) {
-    context.drawImage(sprite.bitmap, sprite.rect.x, sprite.rect.y, sprite.rect.w, sprite.rect.h);
-  }
+  compositeSprites(context, sprites);
   return canvas;
 }
 

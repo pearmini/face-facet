@@ -1,7 +1,10 @@
+/* Also the stacking context the drawing surface is pushed to the back of. */
 .app {
   height: 100%;
   display: flex;
   flex-direction: column;
+  position: relative;
+  z-index: 0;
 }
 
 /* The archive is the one page that scrolls; everywhere else the stage is the window. */
@@ -86,16 +89,6 @@
   align-items: center;
 }
 
-.title {
-  margin: 0;
-  font-size: clamp(1.6rem, 6vw, 2.4rem);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-/* Ink, not grey. It is the only sentence on the front page, so it is the copy rather than a
-   caption under something else. `.lede` is used in exactly one place, so this reaches nothing
-   it should not. */
 .lede {
   margin: 0 auto;
   max-width: 30rem;
@@ -210,15 +203,34 @@
 /* A rounded rectangle keeping the photograph's own proportions, rather than bio-glyph's circle.
    Faces make tall pictures, and a circular mask would both crop them and clip the arc the
    pieces fly in along, which is the thing worth seeing. */
-/* The camera box: square, and the same size as the example on the front page, so the step
-   from looking at one to taking your own does not change shape under you. Square rather than
-   the camera's own 16:9 because that is what gets captured — see captureFromVideo, which takes
-   the same centre crop this shows. A preview that is not the picture is worse than no preview.
-   The height budget goes INTO the width: `max-height` clamps a box but never feeds back into
-   its width, so it beats `aspect-ratio` and leaves a squashed rectangle. */
+/* One sizing rule for every box that holds a picture.
+ *
+ * All of them want the same thing: be as wide as the room allows, but no taller than a budget.
+ * CSS cannot say that directly — `max-height` clamps a box without feeding back into its
+ * width, so it beats `aspect-ratio` and squashes the picture instead of shrinking it. The
+ * budget therefore has to be spent as WIDTH, which means multiplying it by the aspect.
+ *
+ * That insight used to be written three times in three notations: a bare `70vh` folded into
+ * one width list (correct only because that box happened to be square), and a `--slot-max-h`
+ * handed down twice for someone else to multiply. Here it is once, and the three boxes differ
+ * only in their numbers, which is all they ever differed in.
+ */
+.slot {
+  /* Defaults as var() fallbacks, NOT as declarations. Declaring them here would set them on
+     every slot, and a declaration on the element beats an inherited value — so a slot nested
+     inside a box that passes budgets down would read its own 100% instead, which resolves
+     against a parent that is itself sizing to the child, and collapses to zero. */
+  aspect-ratio: var(--aspect, 1);
+  width: min(var(--slot-max-w, 100%), calc(var(--slot-max-h, 100vh) * var(--aspect, 1)));
+}
+
+/* The camera box. Square, and the same size as the example on the front page, so the step from
+   looking at one to taking your own does not change shape under you. Square rather than the
+   camera's own 16:9 because that is what gets captured — see captureFromVideo, which takes the
+   same centre crop this shows. A preview that is not the picture is worse than no preview. */
 .viewport {
-  width: min(84vmin, 520px, 70vh);
-  aspect-ratio: 1;
+  --slot-max-w: min(84vmin, 520px);
+  --slot-max-h: 70vh;
   border-radius: 18px;
   overflow: hidden;
   background: #efe9dd;
@@ -226,17 +238,13 @@
   place-items: center;
 }
 
-/* The finished picture is drawn on the window-wide canvas underneath, so this is only a box
-   reserving its place. Everything that makes the camera box a box is taken back off: a panel
-   of paper here sat ON TOP of the canvas's own paper and showed as a faint square over the
-   portrait, and the square shape itself is the camera's, not the picture's. */
+/* The finished picture is drawn on the window-wide canvas underneath, so this only reserves a
+   place for it. It carries no chrome of its own: a panel of paper here sat ON TOP of the
+   canvas's own paper and showed as a faint square over the portrait. The height cap is
+   generous because the picture is what somebody came for and the controls under it are small. */
 .viewport--art {
-  /* A tall photograph made a 460x690 slot and pushed the buttons to within two pixels of the
-     bottom of the window, so the height is capped as well as the width. Generous, because the
-     finished picture is the thing somebody came for and the controls under it are small. */
+  --slot-max-w: min(92vmin, 560px);
   --slot-max-h: 68vh;
-  width: min(92vmin, 560px);
-  aspect-ratio: auto;
   background: transparent;
   border-radius: 0;
   overflow: visible;
@@ -280,15 +288,10 @@
 
 /* An empty box that reserves the portrait's place in the layout. The canvas reads its position
    every frame and draws there; nothing is ever drawn into the slot itself. */
-.reveal-slot {
-  max-width: 100%;
-}
-
-/* The stacking context the drawing surface is pushed to the back of. */
-.app {
-  position: relative;
-  z-index: 0;
-}
+/* The picture's place in the layout, reserved and never drawn into — the canvas underneath
+   reads its position each frame. It composes `.slot` and declares no sizing of its own:
+   Reveal.jsx supplies `--aspect`, and both budgets are inherited from whichever box encloses
+   it, which is the whole reason they are custom properties. */
 
 /* The whole loading state: one arc, painted in the same washes as the picture — see
    Spinner.jsx, which builds it from the shared filter definitions. There is no honest progress
@@ -456,6 +459,14 @@
   font-size: 16px;
 }
 
+/* Holds the archive's place while the first page is in flight, so the grid appears once,
+   already in its final order, rather than assembling itself under the reader. */
+.sheet__waiting {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+}
+
 .sentinel {
   height: 1px;
 }
@@ -486,11 +497,8 @@
    roughly square but a tall one would otherwise push the buttons off a short phone, and the
    buttons are the thing the page is actually for. */
 .hero {
-  /* The height budget is handed to the slot, which turns it into a width using the picture's
-     real aspect — see Reveal.jsx. This used to guess at the aspect with a vh term in the
-     width, which was close for the example and wrong for anything else. */
+  --slot-max-w: min(84vmin, 520px);
   --slot-max-h: 56vh;
-  width: min(84vmin, 520px);
   display: grid;
   place-items: center;
 }

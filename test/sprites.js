@@ -12,7 +12,7 @@
 
 import {faceShapes} from "../src/shapes.js";
 import {renderWatercolor} from "./render.js";
-import {bakeSprites, closeSprites} from "../app/src/watercolorSprites.js";
+import {bakeSprites, closeSprites, compositeSprites} from "../app/src/watercolorSprites.js";
 import {PAPER, domainOf, makePalette} from "../shared/watercolor.js";
 
 const SCALE = 1;
@@ -33,7 +33,6 @@ function rasterize(svg, width, height, scale) {
   });
 }
 
-// The same compositing revealAnimation does, with every piece landed: no rotation, full alpha.
 function composite(sprites, width, height, scale) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(width * scale);
@@ -42,30 +41,10 @@ function composite(sprites, width, height, scale) {
   context.setTransform(scale, 0, 0, scale, 0, 0);
   context.fillStyle = PAPER;
   context.fillRect(0, 0, width, height);
-  context.globalCompositeOperation = "multiply";
-  for (const sprite of sprites) {
-    context.drawImage(sprite.bitmap, sprite.rect.x, sprite.rect.y, sprite.rect.w, sprite.rect.h);
-  }
+  compositeSprites(context, sprites);
   return canvas;
 }
 
-// How far apart the two pictures are, and — the part that actually decides it — whether the
-// pixels that differ have any THICKNESS.
-//
-// Counting differing pixels is a poor test here. The wash ends in an alpha curve of `19 -9`,
-// near enough vertical that wherever the two compositing paths disagree by a hair the pixel does
-// not shade differently, it flips outright; every isolated disagreement reads as a swing of
-// 200-odd. Worse, those flips are not scattered. Where a wash edge happens to run nearly along
-// the pixel grid, a whole row sits at the same point on that curve and goes together, so the
-// difference comes out as a hairline a couple of hundred pixels long. Counting neighbours cannot
-// tell that from a fault; it is clustered either way.
-//
-// What separates them is dimension. A hairline is one pixel wide, so a pixel on it has
-// neighbours along the line and nothing above or below. A piece in the wrong place, missing, or
-// recoloured is an AREA, and every pixel inside it is surrounded. So `solid` counts only pixels
-// whose four orthogonal neighbours all differ too: hairlines score zero however long they run,
-// and `sliver` — the smallest piece the library will keep, a thousandth of the picture — would
-// score hundreds.
 function compare(a, b) {
   const pa = a.getContext("2d").getImageData(0, 0, a.width, a.height).data;
   const pb = b.getContext("2d").getImageData(0, 0, b.width, b.height).data;

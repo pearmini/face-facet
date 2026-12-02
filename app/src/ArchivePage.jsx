@@ -1,15 +1,18 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {createElement, useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import Bar from "./Bar.jsx";
 import examples from "./examples.json";
 import {deleteFacet, listFacets} from "./lib/facetsApi.js";
 import {isArchiveConfigured} from "./lib/supabase.js";
+import Spinner from "./Spinner.jsx";
 import {
   FILTER_REGION,
+  WASH,
   colorOf,
   makePalette,
   paperFilterMarkup,
   reachOf,
+  shapeNode,
   washFilterMarkup,
 } from "../../shared/watercolor.js";
 import "./App.css";
@@ -22,10 +25,6 @@ import "./App.css";
 //
 // Drawing from `pieces` rather than from a saved image means there is no snapshot to take,
 // nothing to upload, and nothing to go stale if the renderer changes.
-const GRAIN = 0.08;
-const WOBBLE = 18;
-const STROKE = 3.5;
-
 function Card({card, id}) {
   const palette = makePalette(card.paletteDomain ?? undefined);
   return (
@@ -41,45 +40,32 @@ function Card({card, id}) {
       aria-hidden="true"
     >
       <defs>
-        <filter id={`${id}-paper`} {...FILTER_REGION} dangerouslySetInnerHTML={{__html: paperFilterMarkup(GRAIN)}} />
+        <filter
+          id={`${id}-paper`}
+          {...FILTER_REGION}
+          dangerouslySetInnerHTML={{__html: paperFilterMarkup(WASH.grain)}}
+        />
         {card.pieces.map((piece, i) => (
           <filter
             key={i}
             id={`${id}-wash${i}`}
             {...FILTER_REGION}
-            dangerouslySetInnerHTML={{__html: washFilterMarkup(i, reachOf(piece, WOBBLE))}}
+            dangerouslySetInnerHTML={{__html: washFilterMarkup(i, reachOf(piece, WASH.wobble))}}
           />
         ))}
       </defs>
       {card.pieces.map((piece, i) => {
-        const fill = colorOf(piece, palette);
-        const band = piece.thickness;
-        const paint = {
-          fill: band ? "none" : fill,
-          stroke: fill,
-          strokeWidth: band ?? STROKE,
-          strokeLinejoin: "round",
-          filter: `url(#${id}-wash${i})`,
-        };
-        const node =
-          piece.type === "circle" ? (
-            <circle cx={piece.cx} cy={piece.cy} r={piece.radius} {...paint} />
-          ) : piece.type === "ellipse" ? (
-            <ellipse
-              cx={piece.cx}
-              cy={piece.cy}
-              rx={piece.rx}
-              ry={piece.ry}
-              transform={`rotate(${(piece.rotate * 180) / Math.PI} ${piece.cx} ${piece.cy})`}
-              {...paint}
-            />
-          ) : (
-            <polygon points={piece.points.map((p) => p.join(",")).join(" ")} {...paint} />
-          );
+        // The same shape-to-SVG mapping the dev page and the sprite baker use. Writing the
+        // circle/ellipse/polygon ladder out again here was a third copy, and the one nothing
+        // checked: `npm run sprites` compares the renderer against the sprites, not the grid.
+        const {name, attributes} = shapeNode(piece, {
+          fill: colorOf(piece, palette),
+          strokeWidth: WASH.strokeWidth,
+        });
         // Each piece in its own group, because multiply applies between groups and not within.
         return (
           <g key={i} filter={`url(#${id}-paper)`} style={{mixBlendMode: "multiply"}}>
-            {node}
+            {createElement(name, {...attributes, filter: `url(#${id}-wash${i})`})}
           </g>
         );
       })}
@@ -109,6 +95,11 @@ export default function ArchivePage() {
   const [cursor, setCursor] = useState(null);
   const [done, setDone] = useState(!isArchiveConfigured());
   const [error, setError] = useState(null);
+  // Nothing is drawn until the first page of saved portraits has arrived, because the examples
+  // and the saved ones share one grid and the saved ones come first. Drawing the examples
+  // straight away and prepending to them later is what made the whole grid jump sideways the
+  // moment the request landed. With no archive configured there is nothing to wait for.
+  const [settled, setSettled] = useState(!isArchiveConfigured());
   const loading = useRef(false);
   const sentinel = useRef(null);
 
@@ -125,6 +116,7 @@ export default function ArchivePage() {
       setDone(true);
     } finally {
       loading.current = false;
+      setSettled(true);
     }
   }, [cursor, done]);
 
@@ -164,24 +156,32 @@ export default function ArchivePage() {
       <main className="sheet">
         {error && <p className="notice">{error}</p>}
 
-        {/* One grid. Portraits people added come first, then the ten that ship with the app so
-            the page is never an empty room — and so it works with no backend at all, which is
-            how it runs until a Supabase project is set up. */}
-        <ul className="grid">
-          {cards.map((card) => (
-            <Cell
-              key={card.id}
-              id={card.id}
-              card={card}
-              to={`/facet/${card.id}`}
-              onRemove={card.mine ? () => remove(card) : undefined}
-            />
-          ))}
-          {examples.map((example) => (
-            <Cell key={example.name} id={example.name} card={example} to={`/facet/${example.name}`} />
-          ))}
-        </ul>
-        {isArchiveConfigured() && <div ref={sentinel} className="sentinel" />}
+        {!settled ? (
+          <div className="sheet__waiting">
+            <Spinner label="Loading the archive" />
+          </div>
+        ) : (
+          <>
+            {/* One grid. Portraits people added come first, then the ten that ship with the
+                app so the page is never an empty room — and so it works with no backend at
+                all, which is how it runs until a Supabase project is set up. */}
+            <ul className="grid">
+              {cards.map((card) => (
+                <Cell
+                  key={card.id}
+                  id={card.id}
+                  card={card}
+                  to={`/facet/${card.id}`}
+                  onRemove={card.mine ? () => remove(card) : undefined}
+                />
+              ))}
+              {examples.map((example) => (
+                <Cell key={example.name} id={example.name} card={example} to={`/facet/${example.name}`} />
+              ))}
+            </ul>
+            {isArchiveConfigured() && <div ref={sentinel} className="sentinel" />}
+          </>
+        )}
       </main>
     </div>
   );

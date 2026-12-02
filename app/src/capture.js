@@ -21,7 +21,7 @@ export const VIDEO_CONSTRAINTS = {
 // frame down the other and the same face comes out differently cut. One working size, one answer.
 //
 // It also keeps the stored outlines near 90KB rather than 190KB, which the archive cares about.
-export const WORK_MAX = 900;
+const WORK_MAX = 900;
 
 function workingSize(width, height) {
   const scale = Math.min(1, WORK_MAX / Math.max(width, height));
