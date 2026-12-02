@@ -55,9 +55,12 @@ function missingPhoto(width, height) {
  * `note` is what the case is: somebody's complaint for a report, a line about what went wrong
  * for one kept as a fixture. `measured` is the line of numbers under it.
  */
-export function replayPanels(outlines, {options = {}, note, measured, faint = false} = {}) {
-  const width = outlines.width;
-  const height = outlines.height;
+export function replayPanels(outlines, {options = {}, note, measured, faint = false, size} = {}) {
+  // `size` is the row's own width and height, for a report whose outlines somehow lack them:
+  // the panel below divides by these, and `undefined` there is an aspect-ratio of NaN and a
+  // row of panels with no shape at all rather than a case that says what is wrong.
+  const width = outlines.width ?? size?.width;
+  const height = outlines.height ?? size?.height;
   const {shapes, lobes, placements, triangles, contours, notes} = faceShapes(outlines, options);
   const trace = {width, height, filled: false};
   const room = Math.round(Math.min(width, height) * 0.05);

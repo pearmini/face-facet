@@ -204,7 +204,7 @@ for (const {name, outline, expected, unreadable} of cases) {
       assert.deepEqual(worst, [], `shapes overlap:\n  ${worst.join("\n  ")}`);
     });
 
-    // 3b. A face wearing glasses wears two lenses.
+    // 3b. A face wearing glasses wears two lenses, and a face wearing none wears none.
     //
     // Asserted rather than reported, because there is no number of lenses other than two that a
     // pair of glasses can have — this is a fact about the world, not a tuning choice. It has
@@ -212,18 +212,37 @@ for (const {name, outline, expected, unreadable} of cases) {
     // turned head lost one altogether. Three of the fixtures below are the reports those came
     // from, replayed.
     //
+    // Both directions are checked, because the ways this can break are opposite and a test that
+    // skipped the empty case would be blind to the worst of them: a fringe lying across both
+    // lenses once left a face in glasses wearing none at all, which an "only count faces that
+    // drew something" check cannot see.
+    //
     // Faces are counted from the irises, which carry `#2` from the second face onward.
-    await t.test("gives a face in glasses two lenses", () => {
+    await t.test("gives a face in glasses two lenses, and no face one", () => {
       const faces = new Set(
         outline.regions.filter((region) => region.type === "circle").map((region) => suffix(region.name)),
       );
-      const lenses = replayed.triangles.filter((shape) => shape.thickness);
-      const byFace = new Map([...faces].map((face) => [face, 0]));
-      for (const lens of lenses) byFace.set(suffix(lens.region), (byFace.get(suffix(lens.region)) ?? 0) + 1);
-      for (const [face, count] of byFace) {
-        // Nobody is made to wear glasses: a face with none stays at zero.
-        if (count === 0) continue;
-        assert.equal(count, 2, `${name}: face ${face || "1"} draws ${count} lenses`);
+      const drew = new Map([...faces].map((face) => [face, 0]));
+      for (const lens of replayed.triangles.filter((shape) => shape.thickness)) {
+        drew.set(suffix(lens.region), (drew.get(suffix(lens.region)) ?? 0) + 1);
+      }
+      // Whether this face had glasses at all, read from the traced mask rather than from what
+      // was drawn — the question is whether the drawing matches the photograph, so it cannot be
+      // answered out of the drawing.
+      const wears = new Set(
+        outline.regions
+          .filter((region) => region.type === "ellipse" && region.hollow && (region.rings ?? []).length)
+          .map((region) => suffix(region.name)),
+      );
+      for (const [face, count] of drew) {
+        const who = `${name}: face ${face || "1"}`;
+        if (!wears.has(face)) {
+          assert.equal(count, 0, `${who} wears no glasses but draws ${count} lenses`);
+        } else {
+          // Two, not "an even number": three lenses and one are both failures that have
+          // happened, and nothing here should ever produce four on one face.
+          assert.equal(count, 2, `${who} wears glasses but draws ${count} lenses`);
+        }
       }
     });
 

@@ -102,13 +102,21 @@ function contains(ring, x, y) {
 //
 // So neither bound is redundant: the streak is caught by its shape alone and not by its size,
 // and two lenses taken for one are caught by their size and not by their shape.
+//
+// There is a floor as well, because `shapes.js` can no longer supply one. Its speck guard drops
+// a part smaller than a twentieth of the biggest part of the same region, and now that a lens
+// region holds a single part that compares a blob against itself and always passes. So a few
+// pixels of noise beside a bare eye would be accepted as that eye's lens, drawn as a dot, and
+// would stop the real lens opposite being mirrored across. The smallest true lens measured here
+// is 0.36 of the eye spacing, and the smallest half of a cut one is 0.21.
 const LONGEST = 3;
 const WIDEST = 0.85;
+const SMALLEST = 0.1;
 function lensLike({rx, ry}, span) {
   const major = Math.max(rx, ry);
   const minor = Math.min(rx, ry);
   if (!(minor > 0)) return false;
-  return major / minor <= LONGEST && major <= WIDEST * span;
+  return major / minor <= LONGEST && major <= WIDEST * span && major >= SMALLEST * span;
 }
 
 const RING_POINTS = 64;
@@ -171,6 +179,7 @@ export function pairLenses(regions, {width, height}) {
 
     const claims = eyes.map(() => []);
     const taken = new Set();
+    const settled = eyes.map(() => false);
 
     // An eye inside a blob owns it outright. This has to be settled for every eye before any
     // eye reaches for a blob it is merely near, or a sliver lying between two faces' eyes is
@@ -180,25 +189,34 @@ export function pairLenses(regions, {width, height}) {
         if (contains(rings[0], eye.x, eye.y)) {
           claims[i].push(rings);
           taken.add(p);
+          settled[i] = true;
         }
       });
     });
 
-    // Then the eyes still empty take what is close enough, nearest eye first so one blob cannot
-    // be claimed twice. This is the hair-cut-the-lens-in-two case, and the only one where a
-    // lens is assembled from more than one blob.
-    eyes.forEach((eye, i) => {
-      if (claims[i].length) return;
-      parts.forEach((rings, p) => {
-        if (taken.has(p)) return;
+    // Then what is left goes to the eye it is nearest, if that eye still has nothing. This is
+    // the hair-cut-the-lens-in-two case, and the only one where a lens is assembled from more
+    // than one blob.
+    //
+    // Walked blob by blob rather than eye by eye, so the nearest eye wins outright and the
+    // answer does not depend on which eye was looked at first. An eye that already found a blob
+    // around itself takes nothing more: whatever is left beside it is a crumb off its own rim or
+    // somebody else's hair, and in the report where a streak of hair ran down the cheek it is
+    // what kept the streak out of the other eye's lens.
+    parts.forEach((rings, p) => {
+      if (taken.has(p)) return;
+      let nearest = -1;
+      let best = Infinity;
+      eyes.forEach((eye, i) => {
         const distance = nearestDistance(rings[0], eye.x, eye.y);
-        if (distance > NEAR * span) return;
-        // Closer to the other eye than to this one? Leave it for the other eye.
-        const other = eyes.findIndex((e, j) => j !== i && nearestDistance(rings[0], e.x, e.y) < distance);
-        if (other !== -1 && !claims[other].length) return;
-        claims[i].push(rings);
-        taken.add(p);
+        if (distance < best) {
+          best = distance;
+          nearest = i;
+        }
       });
+      if (nearest === -1 || settled[nearest] || best > NEAR * span) return;
+      claims[nearest].push(rings);
+      taken.add(p);
     });
 
     // What every eye ended up with. A blob no eye claimed is dropped here by never being named.
@@ -207,15 +225,18 @@ export function pairLenses(regions, {width, height}) {
       // Biggest first, because the biggest blob an eye claimed is the likeliest to be its lens
       // and the others are judged by whether they improve on it.
       const order = [...claimed].sort((a, b) => Math.abs(polygonArea(b[0])) - Math.abs(polygonArea(a[0])));
-      // A blob that is not lens-shaped on its own is not a lens. Dropped rather than drawn, and
-      // the eye is filled from the other one below.
-      if (!lensLike(fitEllipse(order[0][0]), span)) return null;
+      // The first blob that is lens-shaped on its own, not merely the biggest. Giving up on the
+      // eye when the biggest one fails would throw away a perfectly good rim underneath it — a
+      // fringe lying across both lenses is bigger than either, and would have left a face in
+      // glasses wearing none.
+      const seed = order.findIndex((rings) => lensLike(fitEllipse(rings[0]), span));
+      if (seed === -1) return null;
       // Then the rest, kept only while the fit still looks like a lens. This is what separates
       // the two halves of a lens the hair cut through — which rejoin into a lens — from a lens
       // and a streak of hair beside it, which do not.
-      const kept = [order[0]];
+      const kept = [order[seed]];
       let ellipse = null;
-      for (const rings of order.slice(1)) {
+      for (const rings of order.filter((_, i) => i !== seed)) {
         // The fit is over all the points at once rather than over a merged polygon:
         // `fitEllipse` reads second moments, so the spread of the pieces is the spread of the
         // lens, and two half-rims give back the rim they were cut from.

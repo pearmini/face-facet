@@ -47,6 +47,7 @@ function reportCase(row) {
     if (!full) throw new Error(`report ${row.id} is gone`);
     const when = new Date(row.created_at).toISOString().replace("T", " ").slice(0, 16);
     return replayPanels(full.outlines, {
+      size: {width: row.width, height: row.height},
       options: row.options && Object.keys(row.options).length ? row.options : {},
       note: row.note ?? "Reported without a note.",
       faint: !row.note,
