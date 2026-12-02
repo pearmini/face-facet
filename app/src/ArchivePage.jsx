@@ -90,7 +90,9 @@ function Card({card, id}) {
 function Cell({card, id, to, onRemove}) {
   return (
     <li className="card">
-      <Link to={to} className="card__link" aria-label="Open this portrait">
+      {/* Named, so a screen reader hears "Open the Veil portrait" rather than ten identical
+          links, and so hovering a card tells you what it is. */}
+      <Link to={to} className="card__link" aria-label={`Open the ${card.label ?? "saved"} portrait`} title={card.label}>
         <Card card={card} id={id} />
       </Link>
       {onRemove && (

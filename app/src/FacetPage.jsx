@@ -66,7 +66,7 @@ export default function FacetPage() {
               width={facet.width}
               height={facet.height}
               paletteDomain={facet.paletteDomain}
-              name={facet.name ?? "face-facet"}
+              name={facet.name ? `face-facet-${facet.name}` : "face-facet"}
               onError={(e) => setError(e.message)}
             >
               <Link className="btn btn--dark" to="/">
