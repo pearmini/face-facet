@@ -35,12 +35,19 @@ export const FILTER_REGION = {x: "-40%", y: "-40%", width: "180%", height: "180%
 
 // A left and a right are the same feature seen twice, so the side is dropped before the
 // colour is looked up and a pair comes out one colour. Handles both spellings a region arrives
-// in: the camel case this library emits, and the l_/r_ the segmenter labels with.
+// in: the camel case this library emits, and the l_/r_ the segmenter labels with — and the
+// `#2` that marks which face a feature belongs to when there is more than one.
 export function feature(region = "") {
-  return region
-    .replace(/^[lr]_/, "")
-    .replace(/^(left|right)(?=[A-Z])/, "")
-    .toLowerCase();
+  return (
+    region
+      .replace(/^[lr]_/, "")
+      .replace(/^(left|right)(?=[A-Z])/, "")
+      // `nose#2` is the second face's nose, and it is a nose. Without this the second person in
+      // a photograph is painted in a palette of their own, which reads as two pictures that
+      // happen to share a sheet of paper rather than one picture of two people.
+      .replace(/#\d+$/, "")
+      .toLowerCase()
+  );
 }
 
 // Colour by feature, assigned in the order the features first appear. An ordinal scale rather

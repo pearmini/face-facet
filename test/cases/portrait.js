@@ -74,3 +74,8 @@ export const portraitFleece = facetCase("fleece.png");
 // A veil billowing over the head and hands holding a cup: the only case with a hat region
 // that is nothing like a hat, and the only one where something crosses the face.
 export const portraitVeil = facetCase("veil.png");
+
+// Two people in one frame, which is the only case with more than one face. The second face's
+// regions carry a `#2` suffix — `nose#2`, `leftIris#2` — so it is also the only case that
+// exercises those names end to end, from the landmarker through tracing to the palette.
+export const portraitPair = facetCase("pair.jpg");
