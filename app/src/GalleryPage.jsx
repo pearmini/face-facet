@@ -154,14 +154,22 @@ export default function GalleryPage() {
   // For the same reason, the scroll has to happen here: by the time the card exists the
   // browser has long since given up looking for it.
   //
-  // `settled` rather than `cards`, so this runs when the first page lands and not again when
-  // scrolling loads another — otherwise reaching the bottom of the gallery would keep yanking
-  // you back up to a card you have already seen.
+  // Tried on mount and again when the first page of saved portraits lands, because the two
+  // kinds of card arrive at different times. An example is in the document already, so
+  // waiting for a network request that has nothing to do with it would hold up a link that
+  // could have been answered immediately.
+  //
+  // Once only, which is what the ref is for: later pages arrive as you scroll, and re-running
+  // this would keep yanking you back up to a card you have already seen.
+  const scrolled = useRef(false);
   useEffect(() => {
-    if (!settled || !ringed) return;
+    if (!ringed || scrolled.current) return;
+    const node = document.getElementById(ringed);
+    if (!node) return;
     // `instant`, not `smooth`: a smooth scroll down a long gallery takes seconds, and the
     // whole point is to answer "did it go in?" immediately.
-    document.getElementById(ringed)?.scrollIntoView({block: "center", behavior: "instant"});
+    node.scrollIntoView({block: "center", behavior: "instant"});
+    scrolled.current = true;
   }, [settled, ringed]);
 
   const remove = async (card) => {
@@ -210,13 +218,17 @@ export default function GalleryPage() {
         {isGalleryConfigured() && (
           <section className="section">
             <h2 className="section__title">From the community</h2>
-            {!settled ? (
+            {!settled && (
               <div className="sheet__waiting">
                 <Spinner label="Loading the gallery" />
               </div>
-            ) : cards.length === 0 ? (
-              <p className="hint">Nobody has added one yet.</p>
-            ) : (
+            )}
+            {/* Said only when the request came back and came back empty. A failed one leaves
+                `cards` empty too, and announcing that nobody has added a portrait because the
+                request fell over tells somebody their own portrait is not there. The notice at
+                the top of the page is what speaks in that case. */}
+            {settled && !error && cards.length === 0 && <p className="hint">Nobody has added one yet.</p>}
+            {cards.length > 0 && (
               <ul className="grid">
                 {cards.map((card) => (
                   <Cell
