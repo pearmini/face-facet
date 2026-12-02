@@ -297,7 +297,7 @@ export function startFacetReveal(canvas, sprites, opts = {}) {
  * Cuts the portrait out of the full-window canvas.
  *
  * What the canvas holds is a small picture adrift in a great deal of paper, so anything that
- * leaves — a download, a thumbnail for the archive — wants this rather than the canvas.
+ * leaves — a download, a thumbnail for the gallery — wants this rather than the canvas.
  */
 export function cropPortrait(canvas, layout, dpr) {
   const {portrait} = layout;

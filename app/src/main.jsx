@@ -1,8 +1,8 @@
 import {StrictMode} from "react";
 import {createRoot} from "react-dom/client";
-import {BrowserRouter, Route, Routes} from "react-router-dom";
+import {BrowserRouter, Navigate, Route, Routes} from "react-router-dom";
 import App from "./App.jsx";
-import ArchivePage from "./ArchivePage.jsx";
+import GalleryPage from "./GalleryPage.jsx";
 import FacetPage from "./FacetPage.jsx";
 import "./index.css";
 
@@ -11,7 +11,10 @@ createRoot(document.getElementById("root")).render(
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<App />} />
-        <Route path="/archive" element={<ArchivePage />} />
+        <Route path="/gallery" element={<GalleryPage />} />
+        {/* The page was /archive until the name changed, and it was live at that address.
+            A link someone saved should land somewhere rather than on a blank page. */}
+        <Route path="/archive" element={<Navigate to="/gallery" replace />} />
         <Route path="/facet/:id" element={<FacetPage />} />
       </Routes>
     </BrowserRouter>

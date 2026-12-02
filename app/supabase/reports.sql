@@ -1,11 +1,11 @@
 -- "Looks off?" — a write-only drop box for pictures that came out wrong.
 --
--- Deliberately not the archive. Publishing a portrait and reporting one are different asks, and
+-- Deliberately not the gallery. Publishing a portrait and reporting one are different asks, and
 -- somebody who thinks the drawing is wrong is the last person whose drawing should go on a
 -- public page. So there is an insert policy and NO select policy: nothing here is readable
 -- through the anon key, including by whoever sent it. Read it from the Supabase dashboard.
 --
--- There is no browser_id, on purpose. It would let reports be joined to archive entries and to
+-- There is no browser_id, on purpose. It would let reports be joined to gallery entries and to
 -- one another, and all it buys is the ability to retract one. Nothing identifies a device here,
 -- so there is nothing to retract and nothing to join.
 --

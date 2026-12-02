@@ -20,7 +20,7 @@ export const VIDEO_CONSTRAINTS = {
 // fractions of the picture's span. Feed a 4000px phone photo down one path and a 1280px webcam
 // frame down the other and the same face comes out differently cut. One working size, one answer.
 //
-// It also keeps the stored outlines near 90KB rather than 190KB, which the archive cares about.
+// It also keeps the stored outlines near 90KB rather than 190KB, which the gallery cares about.
 const WORK_MAX = 900;
 
 function workingSize(width, height) {

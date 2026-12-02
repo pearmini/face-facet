@@ -11,8 +11,8 @@ npm run dev:app        # http://localhost:5173
 npm run build:app
 ```
 
-The archive is optional. Without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` the app still
-takes a photograph and draws it; the Archive link and the two save buttons are simply not shown.
+The gallery is optional. Without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` the app still
+takes a photograph and draws it; the Gallery link and the two save buttons are simply not shown.
 
 ## What it does with your photograph
 
@@ -25,12 +25,12 @@ different asks:
 
 |                    | what it sends                     | who can read it          |
 | ------------------ | --------------------------------- | ------------------------ |
-| **Add to archive** | the drawn pieces and the outlines | anyone                   |
+| **Add to gallery** | the drawn pieces and the outlines | anyone                   |
 | **Looks off?**     | the outlines and an optional note | nobody, through this key |
 
 Neither sends the photograph, and neither uploads a file: each is one database row. "Looks off?"
 carries nothing identifying the device — no browser id — so a report cannot be joined to an
-archive entry or to another report.
+gallery entry or to another report.
 
 There is no telemetry. Nothing at all is collected from somebody who presses neither button.
 
@@ -70,19 +70,19 @@ Two things that look like details and are not:
 | `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them         |
 | `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together |
 | `src/lib/record.js`        | what a portrait becomes when it is written down                         |
-| `src/lib/facetsApi.js`     | the archive, keyset-paged, never selecting `outlines` in a list         |
+| `src/lib/facetsApi.js`     | the gallery, keyset-paged, never selecting `outlines` in a list         |
 | `supabase/*.sql`           | the two tables, their policies and their size limits                    |
 
 The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
 the washes here and the washes there cannot drift apart.
 
-## The archive page
+## The gallery page
 
 It always works. The ten fixtures ship with the app as `examples.json` — 16KB of geometry, baked
 by `npm run examples` — so the page has faces in it before anyone has added one, and with no
 backend at all. Portraits people add appear in a second section below them.
 
-The Archive link is always in the corner. Add to archive and Looks off? are the only parts that
+The Gallery link is always in the corner. Add to gallery and Looks off? are the only parts that
 need Supabase, and they are hidden rather than shown-and-broken when it is not configured. To turn them on:
 
 1. Run `supabase/facets.sql` and `supabase/reports.sql` in the Supabase SQL editor.
@@ -101,6 +101,6 @@ and never reaches it.
 Worth knowing before relying on it: `browser_id` is a random value this browser made up and sends
 in a header, and it is readable through the public select — so "delete your own" is a
 convenience, not a protection, and the rate-limit trigger is advisory for the same reason. Fine
-for an archive of drawings; it would not be for anything that mattered. Making it real means a
+for an gallery of drawings; it would not be for anything that mattered. Making it real means a
 server holding the service key, which is the one piece of backend this design would be worth
 adding.

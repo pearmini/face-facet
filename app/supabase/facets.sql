@@ -1,4 +1,4 @@
--- The archive: portraits people chose to share.
+-- The gallery: portraits people chose to share.
 --
 -- Run in the Supabase SQL editor of the bairui-studio project, alongside bio-glyph's `faces`
 -- and Name2Tree's `trees`.
@@ -11,7 +11,7 @@
 -- saves a storage bucket, a compression step, a two-phase upload and an orphan sweep.
 --
 -- No image is stored at all, of any kind: not the photograph, and not a picture of the result.
--- The archive grid draws its cards from `pieces`, so there is nothing to upload, nothing to
+-- The gallery grid draws its cards from `pieces`, so there is nothing to upload, nothing to
 -- delete alongside a row, and nothing to go stale when the renderer changes.
 
 create table if not exists public.facets (
@@ -53,7 +53,7 @@ create policy facets_insert_public on public.facets
 
 -- Delete your own, where "your own" is a random id this browser made up and sends in a header.
 -- Worth being plain about: the header is client-supplied and browser_id is readable through the
--- public select, so this is a convenience, not a protection. Fine for an archive of drawings.
+-- public select, so this is a convenience, not a protection. Fine for a gallery of drawings.
 drop policy if exists facets_delete_own on public.facets;
 create policy facets_delete_own on public.facets
   for delete to anon, authenticated

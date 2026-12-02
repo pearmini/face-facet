@@ -7,7 +7,7 @@
   z-index: 0;
 }
 
-/* The archive is the one page that scrolls; everywhere else the stage is the window. */
+/* The gallery is the one page that scrolls; everywhere else the stage is the window. */
 .app--scroll {
   height: 100%;
   overflow: hidden;
@@ -38,7 +38,7 @@
   text-decoration: none;
 }
 
-/* A pill, not a quiet grey word. The archive is the second half of the app and it was sitting
+/* A pill, not a quiet grey word. The gallery is the second half of the app and it was sitting
    in the corner looking like a caption — at the same weight as the wordmark and in the same
    shape as the buttons, it reads as somewhere to go. */
 .bar__end {
@@ -139,7 +139,7 @@
 
 /* The finished picture wants room before the controls under it, more than the working screens
    need between their parts. On the class PortraitView owns, so the screen after a photograph
-   and an archived portrait's own page cannot drift apart. */
+   and a saved portrait's own page cannot drift apart. */
 .actions--portrait {
   margin-top: clamp(0.75rem, 3.5vh, 2rem);
 }
@@ -428,7 +428,7 @@
   gap: 10px;
 }
 
-/* Ten cards of washes run at sixty frames; a few hundred would not, and the archive is meant
+/* Ten cards of washes run at sixty frames; a few hundred would not, and the gallery is meant
    to grow. `content-visibility` lets the browser skip rendering a card that is off screen
    entirely, and the intrinsic size keeps the scrollbar honest while it does. */
 .card {
@@ -468,7 +468,7 @@
   font-size: 16px;
 }
 
-/* Holds the archive's place while the first page is in flight, so the grid appears once,
+/* Holds the gallery's place while the first page is in flight, so the grid appears once,
    already in its final order, rather than assembling itself under the reader. */
 .sheet__waiting {
   display: grid;

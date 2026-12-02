@@ -4,7 +4,7 @@ import {faceShapes} from "face-facet";
 import Bar from "./Bar.jsx";
 import PortraitView from "./PortraitView.jsx";
 import examples from "./examples.json";
-import {getFacet} from "./lib/facetsApi.js";
+import {getFacet} from "./lib/galleryApi.js";
 import "./App.css";
 
 // One portrait, replayed.
@@ -51,8 +51,8 @@ export default function FacetPage() {
     <div className="app">
       <Bar
         right={
-          <Link className="bar__link" to="/archive">
-            Archive
+          <Link className="bar__link" to="/gallery">
+            Gallery
           </Link>
         }
       />

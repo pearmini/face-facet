@@ -2,8 +2,8 @@ import {createElement, useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import Bar from "./Bar.jsx";
 import examples from "./examples.json";
-import {deleteFacet, listFacets} from "./lib/facetsApi.js";
-import {isArchiveConfigured} from "./lib/supabase.js";
+import {deleteFacet, listFacets} from "./lib/galleryApi.js";
+import {isGalleryConfigured} from "./lib/supabase.js";
 import Spinner from "./Spinner.jsx";
 import {
   FILTER_REGION,
@@ -22,7 +22,7 @@ import "./App.css";
 //
 // The same washes the portraits themselves are painted in, from the same module rather than a
 // copy of it — a grid of flat polygons was a different picture from the one behind it, which
-// made the archive look like a plan of the work instead of the work.
+// made the gallery look like a plan of the work instead of the work.
 //
 // Drawing from `pieces` rather than from a saved image means there is no snapshot to take,
 // nothing to upload, and nothing to go stale if the renderer changes.
@@ -95,16 +95,16 @@ function Cell({card, id, to, onRemove}) {
   );
 }
 
-export default function ArchivePage() {
+export default function GalleryPage() {
   const [cards, setCards] = useState([]);
   const [cursor, setCursor] = useState(null);
-  const [done, setDone] = useState(!isArchiveConfigured());
+  const [done, setDone] = useState(!isGalleryConfigured());
   const [error, setError] = useState(null);
   // Nothing is drawn until the first page of saved portraits has arrived, because the examples
   // and the saved ones share one grid and the saved ones come first. Drawing the examples
   // straight away and prepending to them later is what made the whole grid jump sideways the
-  // moment the request landed. With no archive configured there is nothing to wait for.
-  const [settled, setSettled] = useState(!isArchiveConfigured());
+  // moment the request landed. With no gallery configured there is nothing to wait for.
+  const [settled, setSettled] = useState(!isGalleryConfigured());
   const loading = useRef(false);
   const sentinel = useRef(null);
 
@@ -140,7 +140,7 @@ export default function ArchivePage() {
   }, [more, done]);
 
   const remove = async (card) => {
-    if (!window.confirm("Remove this portrait from the archive?")) return;
+    if (!window.confirm("Remove this portrait from the gallery?")) return;
     try {
       await deleteFacet(card.id);
       setCards((c) => c.filter((x) => x.id !== card.id));
@@ -163,7 +163,7 @@ export default function ArchivePage() {
 
         {!settled ? (
           <div className="sheet__waiting">
-            <Spinner label="Loading the archive" />
+            <Spinner label="Loading the gallery" />
           </div>
         ) : (
           <>
@@ -184,7 +184,7 @@ export default function ArchivePage() {
                 <Cell key={example.name} id={example.name} card={example} to={`/facet/${example.name}`} />
               ))}
             </ul>
-            {isArchiveConfigured() && <div ref={sentinel} className="sentinel" />}
+            {isGalleryConfigured() && <div ref={sentinel} className="sentinel" />}
           </>
         )}
       </main>

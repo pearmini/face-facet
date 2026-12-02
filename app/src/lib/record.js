@@ -6,11 +6,11 @@ const RECORD_VERSION = 1;
 // What a portrait becomes when it is written down.
 //
 // Two halves, kept apart on purpose. `pieces` is what gets drawn — every list query asks for it,
-// and the archive grid draws its cards straight from it, so there is no snapshot to take, no
+// and the gallery grid draws its cards straight from it, so there is no snapshot to take, no
 // image to upload, and nothing to go stale if the renderer changes. It is small and rounded. `outlines` is the whole truth, the input `faceShapes` replays to
 // reproduce the geometry exactly; it is forty times larger and is read only when one portrait is
 // opened. Postgres puts anything over a couple of kilobytes in out-of-line storage, compressed,
-// and never decompresses a column nobody selected, so the big half costs the archive nothing.
+// and never decompresses a column nobody selected, so the big half costs the gallery nothing.
 //
 // The photograph is not here, in any form, at any size. That is the point rather than an
 // oversight: the camera frame is drawn, measured and discarded in the browser.
@@ -55,7 +55,7 @@ export function toRecord({width, height, inset = 0, options = {}, triangles, out
     seed: options.seed ?? DEFAULTS.seed,
     options: changedOptions(options),
     pieces: triangles.map(toPiece),
-    // The order colours were handed out in. Without it a card in the archive takes whichever
+    // The order colours were handed out in. Without it a card in the gallery takes whichever
     // colours its own list happens to produce, and the same hair comes out differently
     // depending on what loaded first.
     palette_domain: domainOf(triangles),

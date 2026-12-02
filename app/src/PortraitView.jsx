@@ -5,7 +5,7 @@ import {cropPortrait} from "./revealAnimation.js";
 /**
  * A finished portrait, with the two controls every finished portrait has.
  *
- * Both places that show one — the screen after you take a photograph, and an archived
+ * Both places that show one — the screen after you take a photograph, and a saved
  * portrait's own page — were drifting: the same picture at a different distance from its
  * buttons, and only one of them offering a download. They share this instead, so the spacing
  * and the download cannot disagree, and each page adds only the buttons that are its own —

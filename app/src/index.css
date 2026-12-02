@@ -13,7 +13,7 @@ html,
 body {
   height: 100%;
   margin: 0;
-  /* Scroll lock, so a phone cannot rubber-band the stage away mid-reveal. The archive scrolls
+  /* Scroll lock, so a phone cannot rubber-band the stage away mid-reveal. The gallery scrolls
      in its own container rather than on the document. */
   overflow: hidden;
   background: var(--paper);

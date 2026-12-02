@@ -28,7 +28,7 @@ export const PAPER = "#fbf8f1";
 // the way this page draws it.
 // The three numbers that make the mark. Here with the rest of the look, because they were the
 // part that could still drift: four files each declared their own 18 / 0.08 / 3.5, so a tuning
-// pass gave the archive cards and the spinner a different medium from the portraits beside them.
+// pass gave the gallery cards and the spinner a different medium from the portraits beside them.
 export const WASH = {wobble: 18, grain: 0.08, strokeWidth: 3.5};
 
 export const FILTER_REGION = {x: "-40%", y: "-40%", width: "180%", height: "180%"};

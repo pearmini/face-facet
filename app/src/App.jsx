@@ -8,9 +8,9 @@ import Spinner from "./Spinner.jsx";
 import demo from "./demo.json";
 import {VIDEO_CONSTRAINTS, captureFromFile, captureFromVideo, describeCameraError} from "./capture.js";
 import {toRecord, validateRecord} from "./lib/record.js";
-import {addFacet} from "./lib/facetsApi.js";
+import {addFacet} from "./lib/galleryApi.js";
 import {NOTE_LIMIT, addReport} from "./lib/reportsApi.js";
-import {isArchiveConfigured} from "./lib/supabase.js";
+import {isGalleryConfigured} from "./lib/supabase.js";
 import {useIdleReset} from "./hooks/useIdleReset.js";
 import {useWakeLock} from "./hooks/useWakeLock.js";
 import "./App.css";
@@ -36,7 +36,7 @@ export default function App() {
   // The preview effect reads the stream from a ref, which does not retrigger it; this does.
   const [session, setSession] = useState(0);
 
-  const archive = isArchiveConfigured();
+  const gallery = isGalleryConfigured();
 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -245,8 +245,8 @@ export default function App() {
       <Bar
         onHome={goHome}
         right={
-          <Link className="bar__link" to="/archive">
-            Archive
+          <Link className="bar__link" to="/gallery">
+            Gallery
           </Link>
         }
       />
@@ -328,7 +328,7 @@ export default function App() {
               height={result.height}
               onError={(error) => setNotice(error.message)}
               lead={
-                archive &&
+                gallery &&
                 (saved ? (
                   <Link className="btn btn--dark" to={`/facet/${saved}`}>
                     Added — see it
@@ -339,12 +339,12 @@ export default function App() {
                       type="button"
                       className="btn btn--dark"
                       disabled={busy}
-                      aria-describedby="archive-hint"
+                      aria-describedby="gallery-hint"
                       onClick={share}
                     >
-                      Add to archive
+                      Add to gallery
                     </button>
-                    <span id="archive-hint" className="hinted__tip" role="tooltip">
+                    <span id="gallery-hint" className="hinted__tip" role="tooltip">
                       Only the shapes are stored, never your photograph. You can remove it at any time.
                     </span>
                   </span>
@@ -356,7 +356,7 @@ export default function App() {
               </button>
             </PortraitView>
 
-            {archive && (
+            {gallery && (
               <button type="button" className="linkish" onClick={() => setReporting(true)}>
                 Looks off?
               </button>

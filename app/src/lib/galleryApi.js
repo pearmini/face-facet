@@ -23,7 +23,7 @@ function toCard(row) {
 }
 
 /**
- * A page of the archive, newest first.
+ * A page of the gallery, newest first.
  *
  * Keyset paging on `(created_at, id)` rather than offsets: an offset page shifts under you every
  * time somebody adds a portrait, which on a page that invites people to add portraits means
@@ -79,7 +79,7 @@ export async function getFacet(id) {
  */
 export async function addFacet(record) {
   const supabase = getSupabase();
-  if (!supabase) throw new Error("the archive is not configured");
+  if (!supabase) throw new Error("the gallery is not configured");
 
   const {data, error} = await supabase
     .from("facets")

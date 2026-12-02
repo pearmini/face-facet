@@ -3,7 +3,7 @@
 // Lifted from bio-glyph, where it earned its place: no accounts, no email, no cookie banner —
 // a random id in localStorage, sent as a header, matched by a row-level policy. Worth repeating
 // that it proves nothing. The header is whatever the client says it is, and the column is
-// readable by anyone, so a determined person can delete someone else's portrait. For an archive
+// readable by anyone, so a determined person can delete someone else's portrait. For a gallery
 // of drawings that is the right trade against making people sign in; it would not be for
 // anything that mattered.
 const KEY = "facefacet_browser_id";
