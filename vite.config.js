@@ -63,5 +63,12 @@ function saveFixture() {
 
 export default defineConfig({
   root: "test",
+  // Where to find .env files. It would otherwise be `root`, which is test/ — so the dev page
+  // would need its own copy of the Supabase variables, and a second copy of a key is a second
+  // thing to rotate. Pointed at app/ instead, the page and the app read the one file.
+  //
+  // Only VITE_-prefixed names reach the browser, which is the two the app already publishes in
+  // its own bundle: the project URL and the anon key.
+  envDir: resolve(import.meta.dirname, "app"),
   plugins: [saveFixture()],
 });

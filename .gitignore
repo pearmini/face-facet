@@ -12,5 +12,9 @@ shots
 !.env.example
 *.local
 
+# The Supabase CLI's cache for the linked project: a project ref and a pooler URL, written
+# by `supabase link`. Machine-local, and nothing in it belongs in the repository.
+supabase/.temp
+
 # Vercel's local project link.
 .vercel
