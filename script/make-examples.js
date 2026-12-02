@@ -39,6 +39,7 @@ const NAMES = {
   portraitFleece: ["fleece", "Fleece and glasses"],
   portraitGlasses: ["glasses", "Glasses"],
   portraitLongHair: ["long-hair", "Long hair"],
+  portraitPair: ["pair", "Two faces"],
   portraitMan: ["short-hair", "Short hair"],
   portraitProfile: ["profile", "Profile"],
   portraitVeil: ["veil", "Veil"],
@@ -63,7 +64,7 @@ function bake(name) {
     triangles,
     outlines: null,
   });
-  const [slug, label] = NAMES[name] ?? [name, name];
+  const [slug, label] = NAMES[name];
   return {
     name: slug,
     label,
@@ -75,9 +76,18 @@ function bake(name) {
   };
 }
 
+// Only the fixtures named above, rather than everything in the folder.
+//
+// This used to bake every `*.outline.json` it found and fall back to the fixture name when
+// `NAMES` had no entry, which quietly made the fixtures folder a publishing queue: whatever
+// anyone saved there next appeared on the archive page, under its bare fixture name. Some of
+// the fixtures are now other people's reported pictures, kept so the suite can replay a bug
+// somebody hit, and those are nobody's examples. An example is a thing chosen to be shown, so
+// it is chosen here.
 const names = readdirSync(FIXTURES)
   .filter((file) => file.endsWith(".outline.json"))
   .map((file) => file.slice(0, -".outline.json".length))
+  .filter((name) => NAMES[name])
   .sort();
 
 const examples = names.map(bake);
