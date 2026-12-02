@@ -1,0 +1,417 @@
+import {useCallback, useEffect, useRef, useState} from "react";
+import {Link} from "react-router-dom";
+import {facet, warmUp} from "face-facet";
+import Bar from "./Bar.jsx";
+import PortraitView from "./PortraitView.jsx";
+import Reveal from "./Reveal.jsx";
+import Spinner from "./Spinner.jsx";
+import demo from "./demo.json";
+import {VIDEO_CONSTRAINTS, captureFromFile, captureFromVideo, describeCameraError} from "./capture.js";
+import {toRecord, validateRecord} from "./lib/record.js";
+import {addFacet} from "./lib/galleryApi.js";
+import {NOTE_LIMIT, addReport} from "./lib/reportsApi.js";
+import {isGalleryConfigured} from "./lib/supabase.js";
+import {useIdleReset} from "./hooks/useIdleReset.js";
+import {useWakeLock} from "./hooks/useWakeLock.js";
+import "./App.css";
+
+/** @typedef {"idle" | "preview" | "working" | "result"} Phase */
+
+export default function App() {
+  const [phase, setPhase] = useState(/** @type {Phase} */ ("idle"));
+  const [notice, setNotice] = useState(null);
+  const [result, setResult] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [reporting, setReporting] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const reportRef = useRef(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  // Bumped whenever the user leaves, so a pipeline still running cannot commit its result into
+  // a screen that has moved on. Checked after every await. Straight from bio-glyph, where it
+  // was the fix for exactly this.
+  const epoch = useRef(0);
+  // The preview effect reads the stream from a ref, which does not retrigger it; this does.
+  const [session, setSession] = useState(0);
+
+  const gallery = isGalleryConfigured();
+
+  const stopStream = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+  }, []);
+
+  const clearResult = useCallback(() => {
+    setResult(null);
+    setSaved(null);
+    setNote("");
+    setReporting(false);
+  }, []);
+
+  const goHome = useCallback(() => {
+    epoch.current += 1;
+    stopStream();
+    clearResult();
+    setNotice(null);
+    setPhase("idle");
+  }, [stopStream, clearResult]);
+
+  // Not while working: a run takes seconds and interrupting it leaves somebody staring at a
+  // reset they did not ask for, having waited for nothing.
+  useIdleReset(goHome, {enabled: phase === "result" || phase === "preview"});
+  useWakeLock(phase === "preview" || phase === "working");
+
+  useEffect(() => () => stopStream(), [stopStream]);
+
+  // One source of truth: `reporting` drives the element, rather than the element keeping its
+  // own idea of whether it is open.
+  useEffect(() => {
+    const dialog = reportRef.current;
+    if (!dialog) return;
+    if (reporting && !dialog.open) dialog.showModal();
+    if (!reporting && dialog.open) dialog.close();
+  }, [reporting]);
+
+  // Warm-up on the first gesture, never on load. The models are tens of megabytes and somebody
+  // who opens the page and reads it should not pay for them. Started alongside the camera, so
+  // the download overlaps the time it takes to point it at a face.
+  const warmed = useRef(false);
+  const warm = useCallback(() => {
+    if (warmed.current) return;
+    warmed.current = true;
+    warmUp().catch(() => {
+      // Reported properly when the run itself fails. A warm-up that did not work only costs
+      // speed, because the loaders drop a rejected promise rather than memoizing it, so the
+      // attempt is made again when a picture is actually taken.
+    });
+  }, []);
+
+  const startCamera = useCallback(async () => {
+    warm();
+    setNotice(null);
+    const mine = epoch.current;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(VIDEO_CONSTRAINTS);
+      // The permission prompt can outlive the screen that raised it. `stopStream` already ran
+      // on the way out, while this was still null, so storing the stream now would leave the
+      // camera light on with nothing left to turn it off.
+      if (mine !== epoch.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      streamRef.current = stream;
+      setSession((n) => n + 1);
+      setPhase("preview");
+    } catch (error) {
+      if (mine !== epoch.current) return;
+      setNotice(describeCameraError(error));
+      setPhase("idle");
+    }
+  }, [warm]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (phase !== "preview" || !video || !stream) return;
+    video.srcObject = stream;
+    void video.play();
+  }, [phase, session]);
+
+  // The generation is sampled by the CALLER, before it starts decoding, and handed in. Sampling
+  // it here meant `goHome` during a decode bumped the epoch and `run` then read the new value,
+  // so the portrait committed anyway; and two captures in flight both looked current, letting
+  // the slower photograph replace the one chosen after it.
+  const run = useCallback(async (canvas, mine) => {
+    setPhase("working");
+    setNotice(null);
+    try {
+      const out = await facet(canvas, {});
+      if (mine !== epoch.current) return;
+      if (!out.outlines) {
+        setNotice("No face found. Try more light, or a photo with the face a little larger.");
+        setPhase(streamRef.current ? "preview" : "idle");
+        return;
+      }
+      // `segmentation` is megabytes of raw masks and nothing downstream wants it.
+      setResult({
+        width: out.width,
+        height: out.height,
+        triangles: out.triangles,
+        outlines: out.outlines,
+        options: {},
+      });
+      setPhase("result");
+    } catch (error) {
+      if (mine !== epoch.current) return;
+      setNotice(`That did not work: ${error.message}`);
+      setPhase(streamRef.current ? "preview" : "idle");
+    }
+  }, []);
+
+  const shoot = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const mine = ++epoch.current;
+    try {
+      const {canvas} = captureFromVideo(video);
+      // The stream stops the instant the frame is taken, so the camera light goes out while the
+      // picture is being worked out rather than staying on for another six seconds.
+      stopStream();
+      void run(canvas, mine);
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }, [run, stopStream]);
+
+  const takeFile = useCallback(
+    async (file) => {
+      if (!file) return;
+      warm();
+      const mine = ++epoch.current;
+      stopStream();
+      clearResult();
+      try {
+        const {canvas} = await captureFromFile(file);
+        if (mine !== epoch.current) return;
+        void run(canvas, mine);
+      } catch (error) {
+        if (mine !== epoch.current) return;
+        setNotice(error.message);
+        setPhase("idle");
+      }
+    },
+    [run, stopStream, clearResult, warm],
+  );
+
+  // Drop and paste, both of which people try before they look for a button.
+  useEffect(() => {
+    const onDrop = (event) => {
+      const file = event.dataTransfer?.files?.[0];
+      if (!file) return;
+      event.preventDefault();
+      void takeFile(file);
+    };
+    const onDragOver = (event) => event.preventDefault();
+    const onPaste = (event) => {
+      const file = [...(event.clipboardData?.files ?? [])][0];
+      if (file) void takeFile(file);
+    };
+    window.addEventListener("drop", onDrop);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("drop", onDrop);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("paste", onPaste);
+    };
+  }, [takeFile]);
+
+  // The canvas is the window, so what it holds is a small picture in a great deal of paper.
+  const share = useCallback(async () => {
+    if (!result) return;
+    setBusy(true);
+    try {
+      const record = toRecord(result);
+      const bad = validateRecord(record);
+      if (bad) throw new Error(bad);
+      const id = await addFacet(record);
+      setSaved(id);
+    } catch (error) {
+      setNotice(`Could not add it: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [result]);
+
+  const report = useCallback(async () => {
+    if (!result) return;
+    setBusy(true);
+    try {
+      await addReport(toRecord(result), note);
+      setReporting(false);
+      setNotice("Thank you — the shape data is on its way.");
+    } catch (error) {
+      setNotice(`Could not send it: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [result, note]);
+
+  return (
+    <div className="app">
+      <Bar
+        onHome={goHome}
+        right={
+          <Link className="bar__link" to="/gallery">
+            Gallery
+          </Link>
+        }
+      />
+
+      <main className={`stage stage--${phase}`}>
+        {phase === "idle" && (
+          <div className="panel">
+            {/* A real portrait, replayed from committed geometry and looping. Somebody arriving
+                should see what this makes before deciding whether to point a camera at
+                themselves, and saying it in a sentence is weaker than showing it. It needs no
+                models, so it is already drawing while those download in the background. */}
+            <h1 className="sr-only">Face Facet</h1>
+            <div className="hero">
+              <Reveal
+                triangles={demo.pieces}
+                width={demo.width}
+                height={demo.height}
+                paletteDomain={demo.paletteDomain}
+                loop
+              />
+            </div>
+            <p className="lede">Turn a portrait into shapes, reveal hidden simplicity!</p>
+            <div className="actions">
+              <span className="hinted">
+                <button type="button" className="btn btn--dark" aria-describedby="camera-hint" onClick={startCamera}>
+                  Start camera
+                </button>
+                <span id="camera-hint" className="hinted__tip" role="tooltip">
+                  Your camera never leaves this browser. The photograph is not uploaded or stored.
+                </span>
+              </span>
+              <span className="hinted">
+                <label className="btn" aria-describedby="upload-hint">
+                  Upload a portrait
+                  <input type="file" accept="image/*" hidden onChange={(event) => takeFile(event.target.files?.[0])} />
+                </label>
+                {/* This one earns its place more than the others: the button says "Upload",
+                    which is a word that means sending a file somewhere, and here it does not. */}
+                <span id="upload-hint" className="hinted__tip" role="tooltip">
+                  Nothing is uploaded. The photo is read in this browser and never leaves it.
+                </span>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {phase === "preview" && (
+          <div className="panel">
+            <div className="slot viewport">
+              <video ref={videoRef} className="viewport__video" playsInline muted autoPlay />
+            </div>
+            <div className="actions">
+              <button type="button" className="btn btn--dark" onClick={shoot}>
+                Take it
+              </button>
+              <button type="button" className="btn" onClick={goHome}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {phase === "working" && (
+          <div className="panel">
+            {/* One spinner, and nothing else. There is no honest progress to show: the
+                segmenter is a single call that returns when it returns, and the bar that used
+                to be here was a guess dressed up as a measurement. */}
+            <div className="slot viewport viewport--waiting">
+              <Spinner />
+            </div>
+          </div>
+        )}
+
+        {phase === "result" && result && (
+          <div className="panel">
+            <PortraitView
+              triangles={result.triangles}
+              width={result.width}
+              height={result.height}
+              onError={(error) => setNotice(error.message)}
+              lead={
+                gallery &&
+                (saved ? (
+                  <Link className="btn btn--dark" to={`/facet/${saved}`}>
+                    Added — see it
+                  </Link>
+                ) : (
+                  <span className="hinted">
+                    <button
+                      type="button"
+                      className="btn btn--dark"
+                      disabled={busy}
+                      aria-describedby="gallery-hint"
+                      onClick={share}
+                    >
+                      Add to gallery
+                    </button>
+                    <span id="gallery-hint" className="hinted__tip" role="tooltip">
+                      Only the shapes are stored, never your photograph. You can remove it at any time.
+                    </span>
+                  </span>
+                ))
+              }
+            >
+              <button type="button" className="btn" onClick={goHome}>
+                Back
+              </button>
+            </PortraitView>
+
+            {gallery && (
+              <button type="button" className="linkish" onClick={() => setReporting(true)}>
+                Looks off?
+              </button>
+            )}
+
+            {/* In a dialog rather than unfolded under the buttons. Inline, it pushed an
+                explanation, a text box and two more buttons into the same column as the
+                picture and the four controls already there, and the screen went tight enough
+                that the last row fell off the bottom. A dialog leaves the page where it was,
+                and the native element brings a backdrop, focus trapping and Escape with it. */}
+            <dialog
+              ref={reportRef}
+              className="dialog"
+              onClose={() => setReporting(false)}
+              onClick={(event) => event.target === reportRef.current && setReporting(false)}
+            >
+              <div className="dialog__body">
+                <h2 className="dialog__title">Looks off?</h2>
+                <p className="hint">
+                  Sends the shape data — the outlines, not your photo — so this can be reproduced and fixed. Nothing
+                  identifies you or this device.
+                </p>
+                <textarea
+                  className="report__note"
+                  maxLength={NOTE_LIMIT}
+                  placeholder="What looks wrong? (optional)"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+                <div className="actions">
+                  <button type="button" className="btn btn--dark" disabled={busy} onClick={report}>
+                    Send
+                  </button>
+                  <button type="button" className="btn" onClick={() => setReporting(false)}>
+                    Never mind
+                  </button>
+                </div>
+              </div>
+            </dialog>
+          </div>
+        )}
+
+        {notice && (
+          /* Dismissible, because nothing else was going to dismiss it. A notice only cleared
+             when the next thing happened to set one, so a thank-you for a report sat on the
+             screen until you left the page. Errors stay until they are read and closed, which
+             is right; the success ones just needed a way out. */
+          <div className="notice" role="alert">
+            <span>{notice}</span>
+            <button type="button" className="notice__close" onClick={() => setNotice(null)} aria-label="Dismiss">
+              ×
+            </button>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

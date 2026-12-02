@@ -2,3 +2,11 @@
 # one line because nobody reads a traced ring, the rest laid out so a diff of the pieces that
 # were drawn is legible. Reformatting them would undo that and rewrite a megabyte and a half.
 test/fixtures
+
+# Build output.
+app/dist
+
+# Written by script/make-examples.js, minified on purpose: it is data the bundle carries, not
+# source anybody reads, and prettier triples it.
+app/src/examples.json
+app/src/demo.json

@@ -8,6 +8,9 @@
   },
   "license": "MIT",
   "type": "module",
+  "workspaces": [
+    "app"
+  ],
   "main": "src/index.js",
   "module": "src/index.js",
   "jsdelivr": "dist/face-facet.umd.min.js",
@@ -21,8 +24,13 @@
   ],
   "scripts": {
     "dev": "vite",
+    "dev:app": "npm run dev -w @face-facet/app",
+    "build:app": "npm run build -w @face-facet/app",
+    "lint": "eslint src test script shared app",
     "test": "node --test --test-reporter spec \"test/*.test.js\"",
+    "sprites": "node script/sprite-check.js",
     "report": "node script/report.js",
+    "examples": "node script/make-examples.js",
     "bless": "node script/bless.js",
     "shoot": "node script/shoot.js",
     "prepublishOnly": "rm -rf dist && rollup -c"
@@ -44,6 +52,8 @@
     "d3-selection": "^3.0.1",
     "eslint": "^8.57.1",
     "eslint-config-prettier": "^9.1.2",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^4.6.2",
     "playwright": "^1.65.1",
     "prettier": "^3.8.1",
     "rollup": "^4.60.1",

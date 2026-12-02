@@ -1,0 +1,48 @@
+/* Paper, not the near-white bio-glyph used: it is the same #fbf8f1 the washes are laid on in
+   shared/watercolor.js, so the picture sits on the page rather than in a box on it. If that
+   constant changes, change it here too — there is no way to read a JS value from plain CSS. */
+:root {
+  --paper: #fbf8f1;
+  --ink: #141414;
+  --muted: #6b6b6b;
+  --line: rgba(20, 20, 20, 0.14);
+  --focus: rgba(25, 118, 210, 0.55);
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  /* Scroll lock, so a phone cannot rubber-band the stage away mid-reveal. The gallery scrolls
+     in its own container rather than on the document. */
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Helvetica,
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  height: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

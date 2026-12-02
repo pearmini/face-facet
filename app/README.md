@@ -1,0 +1,106 @@
+# face-facet — the app
+
+Point a camera at a face, or drop in a photo, and watch it fall into shapes.
+
+A showcase for the `face-facet` library in the folder above. The library turns a photograph into
+twelve to thirty non-overlapping polygons; this gives them somewhere to arrive.
+
+```bash
+npm install            # from the repo root — this is a workspace
+npm run dev:app        # http://localhost:5173
+npm run build:app
+```
+
+The gallery is optional. Without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` the app still
+takes a photograph and draws it; the Gallery link and the two save buttons are simply not shown.
+
+## What it does with your photograph
+
+Nothing is uploaded. Both models run in this browser, the camera frame is drawn to a canvas,
+measured, and discarded, and the stream stops the instant the frame is taken — the camera light
+goes out while the picture is being worked out.
+
+Nothing is stored unless a button is pressed, and there are two different buttons for two
+different asks:
+
+|                    | what it sends                     | who can read it          |
+| ------------------ | --------------------------------- | ------------------------ |
+| **Add to gallery** | the drawn pieces and the outlines | anyone                   |
+| **Looks off?**     | the outlines and an optional note | nobody, through this key |
+
+Neither sends the photograph, and neither uploads a file: each is one database row. "Looks off?"
+carries nothing identifying the device — no browser id — so a report cannot be joined to an
+gallery entry or to another report.
+
+There is no telemetry. Nothing at all is collected from somebody who presses neither button.
+
+## How the reveal works
+
+Every piece starts off the edge of the frame, on the ray from the middle of the picture through
+the place it belongs, and travels in. Near the middle lands first. About two seconds all in.
+
+The pieces are **bitmaps, not live SVG**, and that is the one non-obvious decision in here.
+Each shape wears two filters — a paper grain and a five-stage wash with four-octave turbulence —
+so animating them live would re-run the whole stack every frame. Worse, `feTurbulence` is
+evaluated in _user space_: move a filtered element and it samples a different part of the noise
+field, so the paint crawls over the shape as it travels.
+
+So each piece is painted once at the position it will end up at, and the bitmap is flown. The
+texture is fixed at the moment of baking, which means it holds still in flight and — the point of
+the exercise — the picture once everything lands is exactly the picture the library's own
+renderer draws. `npm run sprites` measures that on all ten fixtures.
+
+Two things that look like details and are not:
+
+- The bake rectangle is **snapped out to whole device pixels**. Without it the sprites are
+  visibly right and measurably wrong, because a fractional rectangle both rasterizes on a grid
+  offset from the page's and gets resampled by `drawImage`.
+- Pieces are pushed out along their ray until the **whole sprite clears an edge**, solved per
+  edge. Pushing out by a fixed half-diagonal clears the frame only when the ray is perpendicular
+  to the edge it exits; on a diagonal the piece starts tangent, which reads as waiting rather
+  than arriving.
+
+## Files
+
+|                            |                                                                         |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `src/App.jsx`              | one `phase` string; warm-up, capture, progress, the two save buttons    |
+| `src/capture.js`           | camera and file into a canvas at one working size; EXIF; camera errors  |
+| `src/watercolorSprites.js` | paints each piece once and rasterizes it                                |
+| `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them         |
+| `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together |
+| `src/lib/record.js`        | what a portrait becomes when it is written down                         |
+| `src/lib/facetsApi.js`     | the gallery, keyset-paged, never selecting `outlines` in a list         |
+| `supabase/*.sql`           | the two tables, their policies and their size limits                    |
+
+The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
+the washes here and the washes there cannot drift apart.
+
+## The gallery page
+
+It always works. The ten fixtures ship with the app as `examples.json` — 16KB of geometry, baked
+by `npm run examples` — so the page has faces in it before anyone has added one, and with no
+backend at all. Portraits people add appear in a second section below them.
+
+The Gallery link is always in the corner. Add to gallery and Looks off? are the only parts that
+need Supabase, and they are hidden rather than shown-and-broken when it is not configured. To turn them on:
+
+1. Run `supabase/facets.sql` and `supabase/reports.sql` in the Supabase SQL editor.
+2. Put the URL and anon key in `.env.local`, and in the Vercel project.
+
+No storage bucket: there are no files, only rows.
+
+Deploy is Vercel from the **repository root**, not from `app/`: this is an npm workspace, so the
+install has to run at the root for the app's `face-facet: file:..` to resolve. The root
+`vercel.json` therefore carries the build command (`npm run build:app`), the output directory
+(`app/dist`) and the SPA rewrite — a project rooted at `app/` would not see it. Install runs with
+`--ignore-scripts`, because `onnxruntime-node` (a hard dependency of Transformers.js) fetches a
+CUDA binary on postinstall that 404s on the builder; the browser build resolves `onnxruntime-web`
+and never reaches it.
+
+Worth knowing before relying on it: `browser_id` is a random value this browser made up and sends
+in a header, and it is readable through the public select — so "delete your own" is a
+convenience, not a protection, and the rate-limit trigger is advisory for the same reason. Fine
+for an gallery of drawings; it would not be for anything that mattered. Making it real means a
+server holding the service key, which is the one piece of backend this design would be worth
+adding.

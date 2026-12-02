@@ -1,22 +1,22 @@
-import {schemeObservable10} from "d3-scale-chromatic";
-import {scaleOrdinal} from "d3-scale";
 import {create} from "d3-selection";
 import rough from "roughjs";
 import polygonClipping from "polygon-clipping";
+import {
+  FILTER_REGION,
+  PAPER,
+  WASH,
+  colorOf,
+  makePalette,
+  paperFilterMarkup,
+  reachOf,
+  shapeNode,
+  washFilterMarkup,
+} from "../shared/watercolor.js";
 
-// The ground the washes are laid on. Paper rather than black, because they multiply against
-// it and black would simply swallow them; every other panel stays dark.
-const PAPER = "#fbf8f1";
-
-// A left and a right are the same feature seen twice, so the side is dropped before the
-// colour is looked up and a pair comes out one colour. Handles both spellings a region arrives
-// in: the camel case this library emits, and the l_/r_ the segmenter labels with.
-function feature(region = "") {
-  return region
-    .replace(/^[lr]_/, "")
-    .replace(/^(left|right)(?=[A-Z])/, "")
-    .toLowerCase();
-}
+// The look itself — the colours, the filter stacks, the shape of each mark — lives in
+// shared/watercolor.js, because the app draws the same washes from the same definitions and the
+// two must not be free to drift. What stays here is only what is true of this page: the panel
+// grid, the diagnostic renderers, and the text report.
 
 // The frame a panel draws into. `pad` widens the view around the picture without moving
 // anything in it, so a shape that runs to the edge — a coat does, every time — keeps its
@@ -31,20 +31,21 @@ function frame(width, height, pad) {
   };
 }
 
-// Colour by feature, assigned in the order the features first appear. An ordinal scale rather
-// than a table: nothing has to be listed, a region the segmenter invents still gets a colour,
-// and every panel calls in the same order so they all agree.
-const color = scaleOrdinal(schemeObservable10);
-
-function colorOf(shape, scheme = color) {
-  return scheme(feature(shape.region));
-}
+// One scale for the whole page, shared between panels on purpose.
+//
+// Each panel is handed a different list — contours, lobes, placements, shapes, pieces — so a
+// fresh scale per panel would hand colours out in each list's own first-appearance order, and the
+// panels would stop agreeing with one another, which is the entire reason they sit side by side.
+// Sharing one scale is right here and wrong in a grid of other people's portraits, where a card
+// would take whichever colours it happened to load into. That is what `makePalette`'s explicit
+// domain is for, and the app passes one.
+const pagePalette = makePalette();
 
 // Filled shapes carry no stroke: the gaps between them are in the geometry, so drawing a seam
 // on top as well would double the separation and eat into every shape.
 export function renderShapes(
   shapes,
-  {width = 400, height = 400, background = "black", filled = true, strokeWidth = 9, scheme = color, pad = 0} = {},
+  {width = 400, height = 400, background = "black", filled = true, strokeWidth = 9, scheme = pagePalette, pad = 0} = {},
 ) {
   const view = frame(width, height, pad);
   const svg = create("svg")
@@ -198,7 +199,10 @@ export function loadImage(src) {
 // Rough.js redraws each outline as a few overshooting strokes and fills it with hatching, so
 // the geometry stays exactly where it was put and only the mark changes. A seeded roughness
 // keeps it the same from one run to the next, the way the rest of the pipeline is.
-export function renderRough(shapes, {width = 400, height = 400, background = "black", seed = 42, pad = 0} = {}) {
+export function renderRough(
+  shapes,
+  {width = 400, height = 400, background = "black", seed = 42, scheme = pagePalette, pad = 0} = {},
+) {
   const view = frame(width, height, pad);
   const svg = create("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
@@ -216,7 +220,7 @@ export function renderRough(shapes, {width = 400, height = 400, background = "bl
 
   const sketch = rough.svg(svg.node());
   shapes.forEach((shape, i) => {
-    const fill = colorOf(shape);
+    const fill = colorOf(shape, scheme);
     const style = {
       stroke: fill,
       strokeWidth: shape.thickness ?? 2,
@@ -250,19 +254,6 @@ export function renderRough(shapes, {width = 400, height = 400, background = "bl
 // Unique within the page, so two panels do not share a filter.
 let brushCount = 0;
 
-function areaOf(shape) {
-  if (shape.type === "circle") return Math.PI * shape.radius * shape.radius;
-  if (shape.type === "ellipse") return Math.PI * shape.rx * shape.ry;
-  let sum = 0;
-  const p = shape.points;
-  for (let i = 0, n = p.length; i < n; i++) {
-    const [x0, y0] = p[i];
-    const [x1, y1] = p[(i + 1) % n];
-    sum += x0 * y1 - x1 * y0;
-  }
-  return Math.abs(sum / 2);
-}
-
 // The same shapes as washes of paint, after Veltman's watercolor.
 //
 // Three things make the mark. Fractal noise displaces the outline, so a ruled edge comes out
@@ -279,7 +270,16 @@ function areaOf(shape) {
 // within one. On a white ground: black would simply swallow them.
 export function renderWatercolor(
   shapes,
-  {width = 400, height = 400, background = PAPER, wobble = 18, grain = 0.08, strokeWidth = 3.5, pad = 0} = {},
+  {
+    width = 400,
+    height = 400,
+    background = PAPER,
+    wobble = WASH.wobble,
+    grain = WASH.grain,
+    strokeWidth = WASH.strokeWidth,
+    scheme = pagePalette,
+    pad = 0,
+  } = {},
 ) {
   const mark = `wc${brushCount++}`;
   const view = frame(width, height, pad);
@@ -298,52 +298,25 @@ export function renderWatercolor(
     .attr("height", view.height)
     .attr("fill", background);
 
-  // Room for the paint to spread past the shape it came from, or the filter clips it square.
-  const room = {x: "-40%", y: "-40%", width: "180%", height: "180%"};
   const paper = defs.append("filter").attr("id", `${mark}-paper`);
-  Object.entries(room).forEach(([k, v]) => paper.attr(k, v));
-  paper.html(
-    `<feTurbulence type="fractalNoise" baseFrequency="${grain}" numOctaves="2"></feTurbulence>
-     <feColorMatrix values="0 0 0 0 0, 0 0 0 0 0, 0 0 0 0 0, 0 0 0 -0.15 1.03" result="texture"></feColorMatrix>
-     <feComposite in="SourceGraphic" in2="texture" operator="in"></feComposite>`,
-  );
+  Object.entries(FILTER_REGION).forEach(([k, v]) => paper.attr(k, v));
+  paper.html(paperFilterMarkup(grain));
 
   shapes.forEach((shape, i) => {
-    const fill = colorOf(shape);
-    // A big wash wanders further than a small one, so the iris does not ripple like a coat.
-    const reach = Math.max(2, Math.min(wobble, Math.sqrt(areaOf(shape)) / 9));
+    const fill = colorOf(shape, scheme);
+    const reach = reachOf(shape, wobble);
     const wash = defs.append("filter").attr("id", `${mark}-wash${i}`);
-    Object.entries(room).forEach(([k, v]) => wash.attr(k, v));
-    wash.html(
-      `<feTurbulence type="fractalNoise" baseFrequency="0.01" numOctaves="4" seed="${i * 7 + 3}" result="noise"></feTurbulence>
-       <feDisplacementMap in="SourceGraphic" in2="noise" scale="${reach}" xChannelSelector="R" yChannelSelector="G" result="edge"></feDisplacementMap>
-       <feGaussianBlur in="edge" stdDeviation="${reach / 3}" result="blur"></feGaussianBlur>
-       <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 19 -9" result="threshold"></feColorMatrix>
-       <feComposite in="edge" in2="threshold" operator="atop"></feComposite>`,
-    );
+    Object.entries(FILTER_REGION).forEach(([k, v]) => wash.attr(k, v));
+    wash.html(washFilterMarkup(i, reach));
 
     const group = svg.append("g").attr("filter", `url(#${mark}-paper)`).style("mix-blend-mode", "multiply");
 
-    const node =
-      shape.type === "circle"
-        ? group.append("circle").attr("cx", shape.cx).attr("cy", shape.cy).attr("r", shape.radius)
-        : shape.type === "ellipse"
-          ? group
-              .append("ellipse")
-              .attr("cx", shape.cx)
-              .attr("cy", shape.cy)
-              .attr("rx", shape.rx)
-              .attr("ry", shape.ry)
-              .attr("transform", `rotate(${(shape.rotate * 180) / Math.PI} ${shape.cx} ${shape.cy})`)
-          : group.append("polygon").attr("points", shape.points.map((p) => p.join(",")).join(" "));
-
-    node
-      .attr("fill", shape.thickness ? "none" : fill)
-      .attr("stroke", fill)
-      .attr("stroke-width", shape.thickness ?? strokeWidth)
-      .attr("stroke-linejoin", "round")
-      .attr("filter", `url(#${mark}-wash${i})`)
-      .attr("data-region", shape.region);
+    // The mark comes back as an element name and a bag of attributes rather than as markup, so
+    // this can set them through d3 while the app serializes the same bag into a sprite.
+    const {name, attributes} = shapeNode(shape, {fill, strokeWidth});
+    const node = group.append(name);
+    for (const [key, value] of Object.entries(attributes)) node.attr(key, value);
+    node.attr("filter", `url(#${mark}-wash${i})`).attr("data-region", shape.region);
   });
 
   return svg.node();

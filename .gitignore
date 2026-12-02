@@ -4,3 +4,13 @@ dist
 .DS_Store
 
 shots
+
+# Local env files. The Vercel CLI appends a bare `.env*` of its own, which also hides
+# .env.example — the one env file that is meant to be in the repository, since it is how
+# somebody cloning this learns which variables to set.
+.env*
+!.env.example
+*.local
+
+# Vercel's local project link.
+.vercel

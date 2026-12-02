@@ -4,7 +4,12 @@ const FACE_MODEL =
 
 let loadPromise = null;
 
-async function ensureModel() {
+// Exported so the model can be fetched before anyone needs it. An app that waits until the
+// first photograph to start downloading spends that wait twice: once on the network and once
+// on inference, with nothing to show for either.
+//
+// The promise is memoized, so calling this and then `faceLandmarks` loads one model, not two.
+export async function loadLandmarker() {
   if (!loadPromise) {
     loadPromise = (async () => {
       const {FaceLandmarker, FilesetResolver} = await import("@mediapipe/tasks-vision");
@@ -15,13 +20,17 @@ async function ensureModel() {
         numFaces: 1,
       });
       return {faceLandmarker, FaceLandmarker};
-    })();
+    })().catch((error) => {
+      // Not memoized on failure — see the note in segments.js.
+      loadPromise = null;
+      throw error;
+    });
   }
   return loadPromise;
 }
 
 export async function faceLandmarks(image) {
-  const {faceLandmarker, FaceLandmarker} = await ensureModel();
+  const {faceLandmarker, FaceLandmarker} = await loadLandmarker();
   const result = faceLandmarker.detect(image);
   const landmarks = result.faceLandmarks?.[0] ?? null;
   return {
