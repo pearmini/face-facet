@@ -91,14 +91,19 @@
   justify-content: center;
 }
 
+/* Three different elements wear this class — a button, a link, and the label that fronts the
+   hidden file input — and only two of them get a pointer on their own. The cursor belongs to
+   the thing looking like a button, not to the tag it happens to be. */
 .btn {
-  padding: 0.7rem 1.2rem;
+  padding: 0.45rem 1rem;
+  font-size: 0.9rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;
   color: var(--ink);
   text-decoration: none;
   display: inline-block;
+  cursor: pointer;
 }
 
 .btn--dark {
@@ -153,7 +158,11 @@
    of paper here sat ON TOP of the canvas's own paper and showed as a faint square over the
    portrait, and the square shape itself is the camera's, not the picture's. */
 .viewport--art {
-  width: min(86vmin, 460px);
+  /* A tall photograph made a 460x690 slot and pushed the buttons to within two pixels of the
+     bottom of the window, so the height is capped as well as the width. Generous, because the
+     finished picture is the thing somebody came for and the controls under it are small. */
+  --slot-max-h: 68vh;
+  width: min(92vmin, 560px);
   aspect-ratio: auto;
   background: transparent;
   border-radius: 0;
@@ -199,7 +208,6 @@
 /* An empty box that reserves the portrait's place in the layout. The canvas reads its position
    every frame and draws there; nothing is ever drawn into the slot itself. */
 .reveal-slot {
-  width: 100%;
   max-width: 100%;
 }
 
@@ -328,15 +336,21 @@
   margin-top: clamp(1.5rem, 5.5vh, 3rem);
 }
 
+/* The tagline still belongs with the buttons, but not pressed against them — the row reads
+   lighter since the buttons got smaller, and it had closed up too far. */
+.stage--idle .actions {
+  margin-top: clamp(0.35rem, 1.3vh, 0.9rem);
+}
+
 /* The looping example on the front page. Capped by height as well as width: the pictures are
    roughly square but a tall one would otherwise push the buttons off a short phone, and the
    buttons are the thing the page is actually for. */
 .hero {
-  /* Same reasoning as .viewport: a `max-height` here was clamping the slot to 426px while the
-     picture carried on being drawn at its own 464, so the measured slot and the drawing had
-     quietly stopped agreeing. The vh term is sized for the example's aspect, a little wider
-     than tall. */
-  width: min(84vmin, 520px, 62vh);
+  /* The height budget is handed to the slot, which turns it into a width using the picture's
+     real aspect — see Reveal.jsx. This used to guess at the aspect with a vh term in the
+     width, which was close for the example and wrong for anything else. */
+  --slot-max-h: 56vh;
+  width: min(84vmin, 520px);
   display: grid;
   place-items: center;
 }

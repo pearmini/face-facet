@@ -89,7 +89,16 @@ export default function Reveal({
       <div
         ref={slotRef}
         className="reveal-slot"
-        style={{aspectRatio: `${width} / ${height}`}}
+        // Width capped by a HEIGHT budget as well as by the container, using the picture's own
+        // aspect — which only this knows, since it comes from the photograph. CSS cannot do it
+        // alone: `max-height` clamps a box without feeding back into its width, so it beats
+        // `aspect-ratio` and squashes the picture instead of shrinking it. Multiplying the
+        // budget by the aspect gives the width that makes the height come out right, so a tall
+        // portrait narrows rather than growing down into the buttons.
+        style={{
+          aspectRatio: `${width} / ${height}`,
+          width: `min(100%, calc(var(--slot-max-h, 100vh) * ${(width / height).toFixed(4)}))`,
+        }}
         role="img"
         aria-label="A face drawn as geometric washes"
         data-baking={baking || undefined}
