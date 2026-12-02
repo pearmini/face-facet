@@ -110,6 +110,28 @@ export function washFilterMarkup(seed, reach) {
 // Returned as data rather than as markup so `d3-selection` can set the attributes one by one
 // and the app can serialize them into a string, without either having to know what the other
 // does about rotation, bands, or the difference between a circle and a lens.
+/**
+ * Whether a shape carries the fields its own `type` needs.
+ *
+ * Worth having because `pieces` can arrive from a public insert, and a malformed one throws
+ * inside render rather than drawing wrongly: `shape.points.map` on a polygon with no points,
+ * `region.replace` on a region that is not a string.
+ */
+export function isDrawable(shape) {
+  if (!shape || typeof shape !== "object") return false;
+  if (shape.region !== undefined && typeof shape.region !== "string") return false;
+  const number = (v) => typeof v === "number" && Number.isFinite(v);
+  if (shape.type === "circle") return number(shape.cx) && number(shape.cy) && number(shape.radius);
+  if (shape.type === "ellipse") {
+    return number(shape.cx) && number(shape.cy) && number(shape.rx) && number(shape.ry) && number(shape.rotate);
+  }
+  return (
+    Array.isArray(shape.points) &&
+    shape.points.length >= 3 &&
+    shape.points.every((p) => Array.isArray(p) && number(p[0]) && number(p[1]))
+  );
+}
+
 export function shapeNode(shape, {fill, strokeWidth}) {
   const band = shape.thickness;
   const paint = {

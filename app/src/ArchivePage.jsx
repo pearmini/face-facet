@@ -8,6 +8,7 @@ import Spinner from "./Spinner.jsx";
 import {
   FILTER_REGION,
   WASH,
+  isDrawable,
   colorOf,
   makePalette,
   paperFilterMarkup,
@@ -26,10 +27,14 @@ import "./App.css";
 // Drawing from `pieces` rather than from a saved image means there is no snapshot to take,
 // nothing to upload, and nothing to go stale if the renderer changes.
 function Card({card, id}) {
-  const palette = makePalette(card.paletteDomain ?? undefined);
+  const palette = makePalette(Array.isArray(card.paletteDomain) ? card.paletteDomain : undefined);
+  // Anyone can insert a row, and this is the query every visitor runs. A piece missing the
+  // fields for its own type used to throw during render, which blanked the entire grid — the
+  // ten built-in examples included — over one bad row. Skipped instead.
+  const pieces = Array.isArray(card.pieces) ? card.pieces.filter(isDrawable) : [];
   return (
     <svg
-      viewBox={`0 0 ${card.width} ${card.height}`}
+      viewBox={`0 0 ${card.width > 0 ? card.width : 1} ${card.height > 0 ? card.height : 1}`}
       /* `slice` is SVG's `object-fit: cover`: fill the square and crop the overflow, rather
          than the default `meet`, which letterboxes and leaves bands of paper. Anchored to the
          TOP rather than the middle, because a face sits in the upper part of a portrait — a
@@ -45,7 +50,7 @@ function Card({card, id}) {
           {...FILTER_REGION}
           dangerouslySetInnerHTML={{__html: paperFilterMarkup(WASH.grain)}}
         />
-        {card.pieces.map((piece, i) => (
+        {pieces.map((piece, i) => (
           <filter
             key={i}
             id={`${id}-wash${i}`}
@@ -54,7 +59,7 @@ function Card({card, id}) {
           />
         ))}
       </defs>
-      {card.pieces.map((piece, i) => {
+      {pieces.map((piece, i) => {
         // The same shape-to-SVG mapping the dev page and the sprite baker use. Writing the
         // circle/ellipse/polygon ladder out again here was a third copy, and the one nothing
         // checked: `npm run sprites` compares the renderer against the sprites, not the grid.

@@ -83,19 +83,30 @@ export default function App() {
     if (warmed.current) return;
     warmed.current = true;
     warmUp().catch(() => {
-      // Reported properly when the run itself fails; a warm-up that quietly did not work just
-      // means the first portrait is slower.
+      // Reported properly when the run itself fails. A warm-up that did not work only costs
+      // speed, because the loaders drop a rejected promise rather than memoizing it, so the
+      // attempt is made again when a picture is actually taken.
     });
   }, []);
 
   const startCamera = useCallback(async () => {
     warm();
     setNotice(null);
+    const mine = epoch.current;
     try {
-      streamRef.current = await navigator.mediaDevices.getUserMedia(VIDEO_CONSTRAINTS);
+      const stream = await navigator.mediaDevices.getUserMedia(VIDEO_CONSTRAINTS);
+      // The permission prompt can outlive the screen that raised it. `stopStream` already ran
+      // on the way out, while this was still null, so storing the stream now would leave the
+      // camera light on with nothing left to turn it off.
+      if (mine !== epoch.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      streamRef.current = stream;
       setSession((n) => n + 1);
       setPhase("preview");
     } catch (error) {
+      if (mine !== epoch.current) return;
       setNotice(describeCameraError(error));
       setPhase("idle");
     }
@@ -109,8 +120,11 @@ export default function App() {
     void video.play();
   }, [phase, session]);
 
-  const run = useCallback(async (canvas) => {
-    const mine = epoch.current;
+  // The generation is sampled by the CALLER, before it starts decoding, and handed in. Sampling
+  // it here meant `goHome` during a decode bumped the epoch and `run` then read the new value,
+  // so the portrait committed anyway; and two captures in flight both looked current, letting
+  // the slower photograph replace the one chosen after it.
+  const run = useCallback(async (canvas, mine) => {
     setPhase("working");
     setNotice(null);
     try {
@@ -140,12 +154,13 @@ export default function App() {
   const shoot = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
+    const mine = ++epoch.current;
     try {
       const {canvas} = captureFromVideo(video);
       // The stream stops the instant the frame is taken, so the camera light goes out while the
       // picture is being worked out rather than staying on for another six seconds.
       stopStream();
-      void run(canvas);
+      void run(canvas, mine);
     } catch (error) {
       setNotice(error.message);
     }
@@ -155,12 +170,15 @@ export default function App() {
     async (file) => {
       if (!file) return;
       warm();
+      const mine = ++epoch.current;
       stopStream();
       clearResult();
       try {
         const {canvas} = await captureFromFile(file);
-        void run(canvas);
+        if (mine !== epoch.current) return;
+        void run(canvas, mine);
       } catch (error) {
+        if (mine !== epoch.current) return;
         setNotice(error.message);
         setPhase("idle");
       }

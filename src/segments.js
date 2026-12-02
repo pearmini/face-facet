@@ -4,6 +4,9 @@ let loadPromise = null;
 // model that costs seconds, and it is tens of megabytes before it costs anything at all.
 export async function loadSegmenter() {
   if (!loadPromise) {
+    // The promise is cleared if it rejects. Memoizing a rejection means a blip during the
+    // download is permanent: every later call awaits the same failed promise and fails at once,
+    // until the page is reloaded. Clearing it lets the next attempt try again.
     loadPromise = (async () => {
       const {pipeline} = await import("@huggingface/transformers");
       const hasWebGPU =
@@ -19,7 +22,10 @@ export async function loadSegmenter() {
         dtype: "fp32",
       });
       return segmenter;
-    })();
+    })().catch((error) => {
+      loadPromise = null;
+      throw error;
+    });
   }
   return loadPromise;
 }

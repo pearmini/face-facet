@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import Reveal from "./Reveal.jsx";
 import {cropPortrait} from "./revealAnimation.js";
 
@@ -27,16 +27,30 @@ export default function PortraitView({
   const [replayKey, setReplayKey] = useState(0);
   const [download, setDownload] = useState(null);
 
-  // The object URL outlives the component unless it is handed back.
-  useEffect(() => () => download && URL.revokeObjectURL(download), [download]);
+  // Each encode is stamped, because `toBlob` callbacks are unordered: press Replay twice and
+  // the older picture's callback can land last and win. The stamp also decides which URL to
+  // revoke, so the one being replaced is freed rather than the one just created.
+  const latest = useRef(0);
+  // A ref as well as state, because the unmount cleanup has to free whatever URL is current
+  // without reading it back out of a setter.
+  const url = useRef(null);
+  useEffect(
+    () => () => {
+      if (url.current) URL.revokeObjectURL(url.current);
+      url.current = null;
+    },
+    [],
+  );
 
   const onSettled = useCallback(({canvas, layout, dpr}) => {
+    const mine = ++latest.current;
     const portrait = cropPortrait(canvas, layout, dpr);
-    setDownload((old) => {
-      if (old) URL.revokeObjectURL(old);
-      return null;
-    });
-    portrait.toBlob((blob) => blob && setDownload(URL.createObjectURL(blob)), "image/png");
+    portrait.toBlob((blob) => {
+      if (!blob || mine !== latest.current) return;
+      if (url.current) URL.revokeObjectURL(url.current);
+      url.current = URL.createObjectURL(blob);
+      setDownload(url.current);
+    }, "image/png");
   }, []);
 
   return (

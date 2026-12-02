@@ -38,3 +38,24 @@ create policy reports_insert_public on public.reports
   for insert to anon, authenticated with check (jsonb_array_length(pieces) >= 1);
 
 grant insert on public.reports to anon, authenticated;
+
+-- A brake, which this table had none of while `facets` refuses a browser after sixty inserts
+-- an hour. A row here may carry two megabytes of outlines and the policy accepts any insert
+-- with a non-empty `pieces`, so a client could fill the table as fast as it can post.
+--
+-- Global rather than per browser, deliberately: this table has no browser_id, which is the
+-- whole point of it, and on the other table that column is client-supplied anyway — so keying
+-- a limit to it would only inconvenience the honest.
+create or replace function public.reports_rate_limit() returns trigger
+language plpgsql security definer as $$
+begin
+  if (select count(*) from public.reports where created_at > now() - interval '1 hour') >= 200 then
+    raise exception 'too many reports in the last hour';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists reports_rate_limit_trigger on public.reports;
+create trigger reports_rate_limit_trigger before insert on public.reports
+  for each row execute function public.reports_rate_limit();

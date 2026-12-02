@@ -275,8 +275,17 @@
 .reveal-layer {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  /* Percentages, not `vw`/`vh`, and NOT left to `auto`.
+     `100vw`/`100vh` are the LARGE viewport: on a phone they ignore the browser chrome, so the
+     canvas was a different rectangle from the one `getBoundingClientRect` measures the slot
+     against, and the picture landed beside its hole rather than in it. Percentages resolve
+     against the containing block — for a fixed element that is the viewport as laid out, which
+     is exactly that rectangle.
+     Dropping the sizes altogether does not work: a <canvas> is a REPLACED element, so `auto`
+     resolves to its intrinsic size and `left`/`right` do not stretch it. That left the layer at
+     the 300x150 a canvas defaults to, and the whole front page with it. */
+  width: 100%;
+  height: 100%;
   display: block;
   /* Behind the page. A fixed element is a positioned one, and positioned elements paint over
      static siblings whatever the source order — without this the canvas covers the wordmark,

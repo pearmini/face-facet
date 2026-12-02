@@ -23,13 +23,14 @@ goes out while the picture is being worked out.
 Nothing is stored unless a button is pressed, and there are two different buttons for two
 different asks:
 
-|                    | what it sends                                                  | who can read it          |
-| ------------------ | -------------------------------------------------------------- | ------------------------ |
-| **Add to archive** | the drawn pieces, the outlines, and a thumbnail of the drawing | anyone                   |
-| **Looks off?**     | the outlines and an optional note                              | nobody, through this key |
+|                    | what it sends                     | who can read it          |
+| ------------------ | --------------------------------- | ------------------------ |
+| **Add to archive** | the drawn pieces and the outlines | anyone                   |
+| **Looks off?**     | the outlines and an optional note | nobody, through this key |
 
-Neither sends the photograph. "Looks off?" carries nothing identifying the device — no browser
-id — so a report cannot be joined to an archive entry or to another report.
+Neither sends the photograph, and neither uploads a file: each is one database row. "Looks off?"
+carries nothing identifying the device — no browser id — so a report cannot be joined to an
+archive entry or to another report.
 
 There is no telemetry. Nothing at all is collected from somebody who presses neither button.
 
@@ -81,15 +82,21 @@ It always works. The ten fixtures ship with the app as `examples.json` — 16KB 
 by `npm run examples` — so the page has faces in it before anyone has added one, and with no
 backend at all. Portraits people add appear in a second section below them.
 
-Add to archive and Looks off? are the parts that need Supabase, and they are hidden rather than
-shown-and-broken when it is not configured. To turn them on:
+The Archive link is always in the corner. Add to archive and Looks off? are the only parts that
+need Supabase, and they are hidden rather than shown-and-broken when it is not configured. To turn them on:
 
 1. Run `supabase/facets.sql` and `supabase/reports.sql` in the Supabase SQL editor.
 2. Put the URL and anon key in `.env.local`, and in the Vercel project.
 
 No storage bucket: there are no files, only rows.
 
-Deploy is Vercel with the project root set to `app`. `vercel.json` is one SPA rewrite.
+Deploy is Vercel from the **repository root**, not from `app/`: this is an npm workspace, so the
+install has to run at the root for the app's `face-facet: file:..` to resolve. The root
+`vercel.json` therefore carries the build command (`npm run build:app`), the output directory
+(`app/dist`) and the SPA rewrite — a project rooted at `app/` would not see it. Install runs with
+`--ignore-scripts`, because `onnxruntime-node` (a hard dependency of Transformers.js) fetches a
+CUDA binary on postinstall that 404s on the builder; the browser build resolves `onnxruntime-web`
+and never reaches it.
 
 Worth knowing before relying on it: `browser_id` is a random value this browser made up and sends
 in a header, and it is readable through the public select — so "delete your own" is a

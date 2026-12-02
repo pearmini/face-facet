@@ -208,27 +208,63 @@ export function startFacetReveal(canvas, sprites, opts = {}) {
   const context = canvas.getContext("2d");
   const dpr = Math.max(1, Math.min(window.devicePixelRatio ?? 1, options.maxDpr));
   const plan = planReveal(sprites, options);
+  // When the last piece is home. Any elapsed time past this draws the landed picture, which is
+  // what a redraw after a resize needs.
+  const settledAt = Math.max(...plan.map((item) => item.delay + item.duration));
 
   let raf = 0;
   let cancelled = false;
   let begun = 0;
 
-  const step = (now) => {
-    if (!begun) begun = now;
-    const elapsed = now - begun;
+  // Draws one frame, after making the backing store match the box it is displayed in.
+  //
+  // The size comes from the canvas's own client box, not from `window.innerWidth`. On a phone
+  // those are different numbers — the browser chrome moves `innerHeight` around — and the slot
+  // position comes from `getBoundingClientRect`, so taking the two from different rectangles
+  // put the portrait somewhere other than the hole the layout reserved for it.
+  const paint = (elapsed) => {
     const layout = options.layout();
-
-    // A resized window is the ordinary case for a canvas this size, so the backing store is
-    // checked rather than assumed. Only written when it actually changed: assigning the same
-    // value back clears the canvas, which would blank it every single frame.
+    // Only written when it actually changed: assigning the same value back clears the canvas,
+    // which would blank it every single frame.
     const w = Math.round(layout.stage.w * dpr);
     const h = Math.round(layout.stage.h * dpr);
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
-
-    // `options` is already merged; re-spreading it every frame rebuilt an eleven-key object
-    // sixty times a second for values that never change.
     const landed = drawReveal(context, plan, elapsed, {...options, layout, dpr});
+    return {landed, layout};
+  };
+
+  // The frame loop is the only thing that reads the layout, and it stops once everything has
+  // landed — so a rotate or a resize after that left the picture at its old size and origin
+  // while the slot moved with the page, and the download was cropped from that stale frame.
+  // The hold between loops had the same gap, for all seven seconds of it.
+  const onResize = () => {
+    if (cancelled || raf !== 0) return;
+    paint(settledAt + 1);
+  };
+  window.addEventListener("resize", onResize);
+  window.addEventListener("orientationchange", onResize);
+
+  const stop = () => {
+    cancelled = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    window.removeEventListener("resize", onResize);
+    window.removeEventListener("orientationchange", onResize);
+  };
+
+  // Somebody who has asked the operating system for less motion gets the picture, not the
+  // flight. The spinner already honours this; the reveal did not, and the front page loops —
+  // so for that reader it was the one thing on the page that never came to rest.
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    const {layout} = paint(settledAt + 1);
+    if (options.onComplete) options.onComplete({canvas, layout, dpr});
+    return stop;
+  }
+
+  const step = (now) => {
+    if (!begun) begun = now;
+    const {landed, layout} = paint(now - begun);
 
     if (landed === plan.length) {
       if (options.onComplete) options.onComplete({canvas, layout, dpr});
@@ -254,12 +290,7 @@ export function startFacetReveal(canvas, sprites, opts = {}) {
   };
 
   raf = requestAnimationFrame(step);
-
-  return () => {
-    cancelled = true;
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-  };
+  return stop;
 }
 
 /**

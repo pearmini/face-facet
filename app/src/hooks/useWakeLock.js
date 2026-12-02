@@ -16,7 +16,15 @@ export function useWakeLock(active) {
 
     const acquire = async () => {
       try {
-        sentinel = await navigator.wakeLock.request("screen");
+        const lock = await navigator.wakeLock.request("screen");
+        // The request can outlive the effect. Cleanup already ran while `sentinel` was null, so
+        // storing this now would hold the screen awake with nobody left to release it — and
+        // `active` is false by then, so the effect never runs again to notice.
+        if (dropped) {
+          await lock.release();
+          return;
+        }
+        sentinel = lock;
       } catch {
         // Denied, or the page is not visible. Nothing to do and nothing worth saying.
       }

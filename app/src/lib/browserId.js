@@ -8,6 +8,8 @@
 // anything that mattered.
 const KEY = "facefacet_browser_id";
 
+let sessionId = null;
+
 export function getBrowserId() {
   try {
     let id = localStorage.getItem(KEY);
@@ -17,8 +19,12 @@ export function getBrowserId() {
     }
     return id;
   } catch {
-    // Private mode, or storage turned off. A per-session id means the archive still works and
-    // only "delete mine" stops working, which is better than the page failing to load.
-    return "anonymous-session";
+    // Private mode, or storage turned off. A per-session id, minted once for this tab: the
+    // constant that used to be here was shared by every such client, so they shared one
+    // rate-limit bucket and anyone could delete their portraits just by sending it. Random
+    // still satisfies the `char_length >= 8` check; "delete mine" simply lasts the session,
+    // which is the trade this comment always described.
+    sessionId ??= crypto.randomUUID();
+    return sessionId;
   }
 }

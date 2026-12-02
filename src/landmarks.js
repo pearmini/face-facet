@@ -20,7 +20,11 @@ export async function loadLandmarker() {
         numFaces: 1,
       });
       return {faceLandmarker, FaceLandmarker};
-    })();
+    })().catch((error) => {
+      // Not memoized on failure — see the note in segments.js.
+      loadPromise = null;
+      throw error;
+    });
   }
   return loadPromise;
 }

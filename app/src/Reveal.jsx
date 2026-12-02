@@ -39,9 +39,13 @@ export default function Reveal({
   // rather than by a listener and a re-plan.
   const layout = useCallback(() => {
     const slot = slotRef.current;
+    const canvas = canvasRef.current;
     const box = slot ? slot.getBoundingClientRect() : {left: 0, top: 0, width, height};
+    // The canvas's own box, not the window's. `getBoundingClientRect` below is measured against
+    // the viewport the canvas is pinned to, so both numbers have to come from that one
+    // rectangle — on a phone `innerHeight` is a third thing again.
     return {
-      stage: {w: window.innerWidth, h: window.innerHeight},
+      stage: {w: canvas?.clientWidth ?? 0, h: canvas?.clientHeight ?? 0},
       portrait: {x: box.left, y: box.top, w: box.width, h: box.height},
     };
   }, [width, height]);
