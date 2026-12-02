@@ -5,8 +5,12 @@ dist
 
 shots
 
-# Local env files. This repo had no rule for them, and the app is about to have an
-# app/.env.local holding the Supabase keys — without this line git would take it.
+# Local env files. The Vercel CLI appends a bare `.env*` of its own, which also hides
+# .env.example — the one env file that is meant to be in the repository, since it is how
+# somebody cloning this learns which variables to set.
+.env*
+!.env.example
 *.local
-.env
+
+# Vercel's local project link.
 .vercel
