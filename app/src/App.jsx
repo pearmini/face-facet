@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import {facet, warmUp} from "face-facet";
 import Reveal from "./Reveal.jsx";
+import Spinner from "./Spinner.jsx";
 import demo from "./demo.json";
 import {VIDEO_CONSTRAINTS, captureFromFile, captureFromVideo, describeCameraError} from "./capture.js";
 import {cropPortrait} from "./revealAnimation.js";
@@ -15,32 +16,11 @@ import "./App.css";
 
 /** @typedef {"idle" | "preview" | "working" | "result"} Phase */
 
-// How long the last few runs took, so the progress bar has something honest to lean on.
-//
-// The segmenter has no progress to report — it is one call that returns when it returns — so a
-// bar during it is a guess either way. A guess shaped by this machine's own previous runs is a
-// much better guess than a fixed number, and the difference between a phone and a laptop here
-// is several seconds.
-const PACE_KEY = "facefacet_pace";
-const FIRST_GUESS = 6000;
-
-function readPace() {
-  const stored = Number(localStorage.getItem(PACE_KEY));
-  return Number.isFinite(stored) && stored > 500 ? stored : FIRST_GUESS;
-}
-function writePace(ms) {
-  // An exponential average, so one slow run on a cold cache does not set expectations forever.
-  localStorage.setItem(PACE_KEY, String(Math.round(readPace() * 0.7 + ms * 0.3)));
-}
-
 export default function App() {
   const [phase, setPhase] = useState(/** @type {Phase} */ ("idle"));
   const [notice, setNotice] = useState(null);
   const [result, setResult] = useState(null);
-  const [frozen, setFrozen] = useState(null);
-  const [stage, setStage] = useState(null);
   const [download, setDownload] = useState(null);
-  const [progress, setProgress] = useState(0);
   const [replayKey, setReplayKey] = useState(0);
   const [saved, setSaved] = useState(null);
   const [reporting, setReporting] = useState(false);
@@ -71,10 +51,6 @@ export default function App() {
     setNote("");
     setReporting(false);
     settledCanvas.current = null;
-    setFrozen((url) => {
-      if (url) URL.revokeObjectURL(url);
-      return null;
-    });
   }, []);
 
   const goHome = useCallback(() => {
@@ -82,7 +58,6 @@ export default function App() {
     stopStream();
     clearResult();
     setNotice(null);
-    setStage(null);
     setPhase("idle");
   }, [stopStream, clearResult]);
 
@@ -100,13 +75,7 @@ export default function App() {
   const warm = useCallback(() => {
     if (warmed.current) return;
     warmed.current = true;
-    warmUp({
-      onProgress: (event) => {
-        if (event.stage === "segmenter" && event.total) {
-          setProgress((p) => Math.max(p, (event.loaded ?? 0) / event.total));
-        }
-      },
-    }).catch(() => {
+    warmUp().catch(() => {
       // Reported properly when the run itself fails; a warm-up that quietly did not work just
       // means the first portrait is slower.
     });
@@ -137,26 +106,14 @@ export default function App() {
     const mine = epoch.current;
     setPhase("working");
     setNotice(null);
-    setProgress(0);
-    setStage("landmarks");
-
-    const began = performance.now();
-    const pace = readPace();
-    const tick = setInterval(() => {
-      // Creeps towards 95% on the pace of previous runs and waits there. It never claims to
-      // be finished, because only the result knows that.
-      setProgress(Math.min(0.95, (performance.now() - began) / pace));
-    }, 100);
-
     try {
-      const out = await facet(canvas, {}, {onStage: setStage});
+      const out = await facet(canvas, {});
       if (mine !== epoch.current) return;
       if (!out.outlines) {
         setNotice("No face found. Try more light, or a photo with the face a little larger.");
         setPhase(streamRef.current ? "preview" : "idle");
         return;
       }
-      writePace(performance.now() - began);
       // `segmentation` is megabytes of raw masks and nothing downstream wants it.
       setResult({
         width: out.width,
@@ -165,15 +122,11 @@ export default function App() {
         outlines: out.outlines,
         options: {},
       });
-      setProgress(1);
       setPhase("result");
     } catch (error) {
       if (mine !== epoch.current) return;
       setNotice(`That did not work: ${error.message}`);
       setPhase(streamRef.current ? "preview" : "idle");
-    } finally {
-      clearInterval(tick);
-      setStage(null);
     }
   }, []);
 
@@ -185,7 +138,6 @@ export default function App() {
       // The stream stops the instant the frame is taken, so the camera light goes out while the
       // picture is being worked out rather than staying on for another six seconds.
       stopStream();
-      canvas.toBlob((blob) => blob && setFrozen(URL.createObjectURL(blob)), "image/jpeg", 0.85);
       void run(canvas);
     } catch (error) {
       setNotice(error.message);
@@ -200,7 +152,6 @@ export default function App() {
       clearResult();
       try {
         const {canvas} = await captureFromFile(file);
-        canvas.toBlob((blob) => blob && setFrozen(URL.createObjectURL(blob)), "image/jpeg", 0.85);
         void run(canvas);
       } catch (error) {
         setNotice(error.message);
@@ -276,13 +227,6 @@ export default function App() {
     }
   }, [result, note]);
 
-  const stageText =
-    stage === "segmentation"
-      ? "Reading the face — this part takes a few seconds"
-      : stage === "geometry"
-        ? "Cutting the shapes"
-        : "Finding the face";
-
   return (
     <div className="app">
       <header className="bar">
@@ -344,15 +288,12 @@ export default function App() {
 
         {phase === "working" && (
           <div className="panel">
+            {/* One spinner, and nothing else. There is no honest progress to show: the
+                segmenter is a single call that returns when it returns, and the bar that used
+                to be here was a guess dressed up as a measurement. */}
             <div className="viewport viewport--waiting">
-              {frozen && <img className="viewport__frozen" src={frozen} alt="" />}
+              <Spinner />
             </div>
-            <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
-              <div className="progress__bar" style={{width: `${Math.round(progress * 100)}%`}} />
-            </div>
-            <p className="hint" aria-live="polite">
-              {stageText}
-            </p>
           </div>
         )}
 

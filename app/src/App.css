@@ -170,17 +170,13 @@
   transform: scaleX(-1);
 }
 
+/* Nothing but the spinner. The tinted box belongs to the camera, where it is the backing a
+   video sits on; with only a spinner in it, it was a dark square sitting on the paper for six
+   seconds. The size stays, so the step from framing a face to waiting for it does not move
+   anything. */
 .viewport--waiting {
-  position: relative;
-}
-
-.viewport__frozen {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  filter: saturate(0.4) brightness(1.05);
-  opacity: 0.65;
+  background: transparent;
+  border-radius: 0;
 }
 
 /* The drawing surface: the whole window, under everything, and never interactive. The page
@@ -213,18 +209,30 @@
   z-index: 0;
 }
 
-.progress {
-  width: min(80vmin, 420px);
-  height: 3px;
-  background: var(--line);
-  border-radius: 999px;
-  overflow: hidden;
+/* The whole loading state: one arc, painted in the same washes as the picture — see
+   Spinner.jsx, which builds it from the shared filter definitions. There is no honest progress
+   to show, the segmenter being a single call that returns when it returns, so this says
+   "working", which is all that is true. */
+.spinner {
+  width: 56px;
+  height: 56px;
+  /* Room for the paint to wander past the circle, or the filter clips it square. */
+  overflow: visible;
+  animation: spin 1.1s linear infinite;
 }
 
-.progress__bar {
-  height: 100%;
-  background: var(--ink);
-  transition: width 0.2s linear;
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* A circle going round forever is exactly the kind of thing that costs some people a headache,
+   so it holds still and says it is there by being there rather than by moving. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
 
 .notice {
