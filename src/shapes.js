@@ -1,4 +1,5 @@
 import {fitEllipse} from "./ellipse.js";
+import {pairLenses} from "./lenses.js";
 import {decompose} from "./decompose.js";
 import {overlapArea, polygonArea} from "./polygon.js";
 import {bestCover} from "./cover.js";
@@ -143,7 +144,12 @@ export function withDefaults(options = {}) {
 export function faceShapes(traced, options = {}) {
   const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, quads, seed} =
     withDefaults(options);
-  const {width, height, regions} = traced;
+  const {width, height} = traced;
+  // Before anything is fitted: one lens per eye, for every face wearing glasses. The segmenter
+  // labels glasses rather than lenses, so what it hands over is however many blobs survived —
+  // see src/lenses.js. Regions in, regions out, and a face whose glasses came out right is
+  // handed back untouched.
+  const regions = pairLenses(traced.regions, {width, height});
   const random = randomLcg(seed);
   // Why the separation pass left anything crossing, for the dev page to print.
   const notes = [];

@@ -1,4 +1,8 @@
 import {facet} from "../../src/index.js";
+import {replayPanels} from "./replay.js";
+import splitLens from "../fixtures/reportSplitLens.outline.json";
+import sliverLens from "../fixtures/reportSliverLens.outline.json";
+import missingLens from "../fixtures/reportMissingLens.outline.json";
 import {
   renderShapes,
   renderRough,
@@ -79,3 +83,47 @@ export const portraitVeil = facetCase("veil.png");
 // regions carry a `#2` suffix — `nose#2`, `leftIris#2` — so it is also the only case that
 // exercises those names end to end, from the landmarker through tracing to the palette.
 export const portraitPair = facetCase("pair.jpg");
+
+// Three cases with no photograph behind them.
+//
+// They came from the "Looks off?" table rather than from a picture in test/images: each is
+// somebody's traced outlines, sent with a complaint, one of them reading in full "three
+// circles". All three were the same bug — the pipeline had no idea that a pair of glasses has
+// two lenses — and they are here, beside the portraits, because that is where a case gets
+// looked at. The live reports are still their own category; these are the three that were
+// fixed, kept so they cannot break again quietly.
+//
+// Nothing below the tracing step touches a model or an image, so replaying the outlines draws
+// exactly the picture that was complained about, in the same panels as a portrait, with the
+// photograph panel standing empty because a report never sent one.
+function reportCase(outline, was) {
+  // Said in the past tense on purpose. The panels show what the pipeline draws now, which is a
+  // pair of glasses; the line above them is what it used to draw, which is why the case is here.
+  const run = async () =>
+    replayPanels(outline, {options: outline.options ?? {}, note: `Was: ${was}`, measured: outline.report});
+  // There is no fixture to write: this case IS one, and Save would only overwrite it with
+  // itself, losing the `report` field on the way.
+  run.savable = false;
+  return run;
+}
+
+// Hair across a lens cut its blob in two, and each half was fitted its own ellipse — a small
+// circle and a medium one where one lens belongs. The note said "three circles".
+export const reportSplitLens = reportCase(
+  splitLens,
+  "Hair cut the left lens in two and each half was fitted its own ellipse: three circles, which is what the report said.",
+);
+
+// A tilted head, where a sliver of hair 31px wide and 130px tall traced as its own blob and was
+// drawn as a flat ellipse slicing across the good lens beside it.
+export const reportSliverLens = reportCase(
+  sliverLens,
+  "A sliver of hair 31px wide traced as its own blob and was drawn as a third lens, flattened across the real one.",
+);
+
+// A turned head: the far lens came out too thin to survive the opening that takes the temples
+// off, so that eye got nothing and the face wore one lens.
+export const reportMissingLens = reportCase(
+  missingLens,
+  "A turned head: the far lens was too thin to survive the opening and was lost, leaving one lens and a bare iris.",
+);
