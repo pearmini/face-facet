@@ -313,7 +313,7 @@ export default function App() {
                 loop
               />
             </div>
-            <p className="lede">Draw a portrait with geometric shapes.</p>
+            <p className="lede">Turn a portrait into shapes, reveal a personality.</p>
             <div className="actions">
               <button type="button" className="btn btn--dark" onClick={startCamera}>
                 Start camera
