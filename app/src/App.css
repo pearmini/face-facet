@@ -21,15 +21,15 @@
 }
 
 .wordmark {
+  font-size: 1.15rem;
   font-weight: 650;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.01em;
   user-select: none;
   background: none;
   border: 0;
   padding: 0;
   color: inherit;
   text-decoration: none;
-  font-size: 1rem;
 }
 
 .bar__link {
@@ -254,4 +254,54 @@
 
 .sentinel {
   height: 1px;
+}
+
+/* The front page is the one screen that is mostly air, so it gets more of it than the working
+   screens do — a tagline crowded against the picture above it and the buttons below reads as
+   one block rather than three things. Scaled by viewport height rather than fixed, so the
+   spacing relaxes on a laptop without pushing the buttons off a short phone. */
+/* Uneven on purpose, so the three things group into two. The tagline belongs with the buttons —
+   it says what pressing them does — so it sits close to them, and the picture is held apart
+   from both. A flex `gap` is the same everywhere, so the close spacing is the gap and the
+   picture earns its distance from a margin on the tagline above it. */
+.stage--idle .panel {
+  gap: clamp(0.5rem, 1.6vh, 0.9rem);
+}
+
+.stage--idle .lede {
+  margin-top: clamp(1.5rem, 5.5vh, 3rem);
+}
+
+/* The looping example on the front page. Capped by height as well as width: the pictures are
+   roughly square but a tall one would otherwise push the buttons off a short phone, and the
+   buttons are the thing the page is actually for. */
+.hero {
+  width: min(88vmin, 520px);
+  max-height: 56vh;
+  display: grid;
+  place-items: center;
+}
+
+.hero canvas {
+  /* `width: auto` here was the second half of the problem: it told the canvas to use its own
+     intrinsic width, which before any drawing happens is the 300px default. */
+  width: 100%;
+  height: auto;
+  /* On a short window the height caps and `contain` letterboxes rather than squashing. */
+  max-height: 56vh;
+  object-fit: contain;
+}
+
+/* Reachable by a screen reader, absent on screen: the page still needs a heading, but here the
+   picture is doing its job. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

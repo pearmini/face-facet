@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import {facet, warmUp} from "face-facet";
 import Reveal from "./Reveal.jsx";
+import demo from "./demo.json";
 import {VIDEO_CONSTRAINTS, captureFromFile, captureFromVideo, describeCameraError} from "./capture.js";
 import {toRecord, toThumbnail, validateRecord} from "./lib/record.js";
 import {addFacet} from "./lib/facetsApi.js";
@@ -278,7 +279,7 @@ export default function App() {
     <div className="app">
       <header className="bar">
         <button type="button" className="wordmark" onClick={goHome}>
-          face&middot;facet
+          Face Facet
         </button>
         {archive && (
           <Link className="bar__link" to="/archive">
@@ -290,21 +291,30 @@ export default function App() {
       <main className={`stage stage--${phase}`}>
         {phase === "idle" && (
           <div className="panel">
-            <h1 className="title">A face, in pieces.</h1>
-            <p className="lede">
-              Point a camera at yourself, or bring a photo, and watch it fall into shapes. It all happens in this
-              browser — your photograph is never uploaded or stored.
-            </p>
+            {/* A real portrait, replayed from committed geometry and looping. Somebody arriving
+                should see what this makes before deciding whether to point a camera at
+                themselves, and saying it in a sentence is weaker than showing it. It needs no
+                models, so it is already drawing while those download in the background. */}
+            <h1 className="sr-only">Face Facet</h1>
+            <div className="hero">
+              <Reveal
+                triangles={demo.pieces}
+                width={demo.width}
+                height={demo.height}
+                paletteDomain={demo.paletteDomain}
+                loop
+              />
+            </div>
+            <p className="lede">Draw a portrait with geometric shapes.</p>
             <div className="actions">
               <button type="button" className="btn btn--dark" onClick={startCamera}>
                 Start camera
               </button>
               <label className="btn">
-                Upload a photo
+                Upload a portrait
                 <input type="file" accept="image/*" hidden onChange={(event) => takeFile(event.target.files?.[0])} />
               </label>
             </div>
-            <p className="hint">You can also drop a photo anywhere on this page.</p>
           </div>
         )}
 

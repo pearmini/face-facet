@@ -13,7 +13,16 @@ import {domainOf, makePalette} from "../../shared/watercolor.js";
  *
  * `replayKey` is the replay button: change it and the effect runs again from the top.
  */
-export default function Reveal({triangles, width, height, paletteDomain, replayKey = 0, onSettled, onError}) {
+export default function Reveal({
+  triangles,
+  width,
+  height,
+  paletteDomain,
+  replayKey = 0,
+  loop = false,
+  onSettled,
+  onError,
+}) {
   const canvasRef = useRef(null);
   const [baking, setBaking] = useState(true);
 
@@ -42,6 +51,7 @@ export default function Reveal({triangles, width, height, paletteDomain, replayK
         stop = startFacetReveal(canvas, sprites, {
           width,
           height,
+          loop,
           onComplete: () => onSettled?.(canvas),
         });
       } catch (error) {
@@ -55,7 +65,7 @@ export default function Reveal({triangles, width, height, paletteDomain, replayK
       closeSprites(sprites);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [triangles, width, height, paletteDomain, replayKey]);
+  }, [triangles, width, height, paletteDomain, replayKey, loop]);
 
   return (
     <canvas

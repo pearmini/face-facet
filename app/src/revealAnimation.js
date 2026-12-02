@@ -29,6 +29,9 @@ const DEFAULTS = {
   floorAlpha: 0.3,
   maxDpr: 2,
   seed: 42,
+  // Off by default: a portrait somebody just made should stay where it landed.
+  loop: false,
+  loopPause: 2600,
 };
 
 const easeOutCubic = (u) => 1 - (1 - u) ** 3;
@@ -197,11 +200,14 @@ export function startFacetReveal(canvas, sprites, opts = {}) {
   // asked to composite twenty large bitmaps under a multiply blend is doing nine times the work
   // of a 1x one for a difference nobody can see on paper texture.
   const dpr = Math.max(1, Math.min(options.devicePixelRatio ?? window.devicePixelRatio ?? 1, options.maxDpr));
+  // Laid-out size in, backing store out. The element's own width and height are left entirely
+  // to CSS — writing an inline height here was overriding the stylesheet, which is how the
+  // front page quietly stayed at the 300px a canvas defaults to. The aspect is held by an
+  // `aspect-ratio` on the element instead, which CSS can reason about.
   const cssWidth = canvas.clientWidth || canvas.parentElement?.getBoundingClientRect().width || width;
   const fit = cssWidth / width;
   canvas.width = Math.round(width * fit * dpr);
   canvas.height = Math.round(height * fit * dpr);
-  canvas.style.height = `${height * fit}px`;
 
   const plan = planReveal(sprites, options);
 
@@ -217,8 +223,25 @@ export function startFacetReveal(canvas, sprites, opts = {}) {
     if (options.onProgress) options.onProgress(landed / Math.max(1, plan.length));
 
     if (landed === plan.length) {
-      raf = 0;
       if (options.onComplete) options.onComplete();
+      // Looping is for the front page, where the example is an invitation rather than a result:
+      // it settles, holds long enough to be read as a picture, and goes again. A loop with no
+      // hold is a fidget — the whole point of the flight is the face it leaves behind.
+      if (options.loop && !cancelled) {
+        const settled = elapsed;
+        raf = requestAnimationFrame(function hold(then) {
+          if (cancelled) return;
+          if (then - now < options.loopPause) {
+            raf = requestAnimationFrame(hold);
+            return;
+          }
+          begun = then;
+          void settled;
+          raf = requestAnimationFrame(step);
+        });
+        return;
+      }
+      raf = 0;
       return;
     }
     if (!cancelled) raf = requestAnimationFrame(step);

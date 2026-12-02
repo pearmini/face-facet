@@ -42,7 +42,7 @@ export default function FacetPage() {
     <div className="app">
       <header className="bar">
         <Link className="wordmark" to="/">
-          face&middot;facet
+          Face Facet
         </Link>
         <Link className="bar__link" to="/archive">
           Archive

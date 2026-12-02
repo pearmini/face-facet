@@ -128,7 +128,7 @@ export default function ArchivePage() {
       <div className="app">
         <header className="bar">
           <Link className="wordmark" to="/">
-            face&middot;facet
+            Face Facet
           </Link>
         </header>
         <main className="stage">
@@ -142,7 +142,7 @@ export default function ArchivePage() {
     <div className="app app--scroll">
       <header className="bar">
         <Link className="wordmark" to="/">
-          face&middot;facet
+          Face Facet
         </Link>
         <span className="bar__link">Archive</span>
       </header>
