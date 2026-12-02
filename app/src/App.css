@@ -159,10 +159,34 @@
   opacity: 0.65;
 }
 
-.reveal {
-  width: 100%;
-  height: auto;
+/* The drawing surface: the whole window, under everything, and never interactive. The page
+   sits above it and the paper it fills is the page's own background colour, so the two read as
+   one surface rather than as a picture on a panel. */
+.reveal-layer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
   display: block;
+  /* Behind the page. A fixed element is a positioned one, and positioned elements paint over
+     static siblings whatever the source order — without this the canvas covers the wordmark,
+     the tagline and the buttons. `.app` below establishes the stacking context it sits in, so
+     the negative index puts it under the page rather than under the document. */
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* An empty box that reserves the portrait's place in the layout. The canvas reads its position
+   every frame and draws there; nothing is ever drawn into the slot itself. */
+.reveal-slot {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* The stacking context the drawing surface is pushed to the back of. */
+.app {
+  position: relative;
+  z-index: 0;
 }
 
 .progress {
@@ -276,20 +300,14 @@
    roughly square but a tall one would otherwise push the buttons off a short phone, and the
    buttons are the thing the page is actually for. */
 .hero {
-  width: min(88vmin, 520px);
-  max-height: 56vh;
+  width: min(84vmin, 520px);
+  max-height: 52vh;
   display: grid;
   place-items: center;
 }
 
-.hero canvas {
-  /* `width: auto` here was the second half of the problem: it told the canvas to use its own
-     intrinsic width, which before any drawing happens is the 300px default. */
-  width: 100%;
-  height: auto;
-  /* On a short window the height caps and `contain` letterboxes rather than squashing. */
-  max-height: 56vh;
-  object-fit: contain;
+.hero .reveal-slot {
+  max-height: 52vh;
 }
 
 /* Reachable by a screen reader, absent on screen: the page still needs a heading, but here the

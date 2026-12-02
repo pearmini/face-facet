@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import {bakeSprites, closeSprites} from "./watercolorSprites.js";
 import {startFacetReveal} from "./revealAnimation.js";
 import {domainOf, makePalette} from "../../shared/watercolor.js";
@@ -6,10 +6,19 @@ import {domainOf, makePalette} from "../../shared/watercolor.js";
 /**
  * A portrait arriving.
  *
- * Baking happens here rather than in the caller because the sprites and the canvas have to live
- * and die together: they are ImageBitmaps, the browser will not collect them on its own, and
- * leaving them behind on every retake is how a kiosk runs out of video memory by the afternoon.
- * One effect owns both, and its cleanup closes them.
+ * Two elements, which is the whole trick. The slot is an ordinary empty box in the layout: it
+ * reserves the portrait's space so the tagline and buttons sit where they should, and nothing
+ * is ever drawn into it. The canvas is fixed to the window, lying under the page, and each
+ * frame it asks the slot where it ended up and draws the picture there.
+ *
+ * Done this way because a canvas the size of the picture has an edge, and a piece crossing an
+ * edge appears rather than arrives. Giving that canvas a margin only moves the edge further
+ * out. A canvas the size of the window has no edge inside the window at all, so pieces come
+ * from genuinely off-screen and the only thing that brings them into view is the fade.
+ *
+ * Baking lives here too, because the sprites and the canvas have to die together: they are
+ * ImageBitmaps, the browser will not collect them on its own, and leaving them behind on every
+ * retake is how a kiosk runs out of video memory by the afternoon.
  *
  * `replayKey` is the replay button: change it and the effect runs again from the top.
  */
@@ -23,12 +32,25 @@ export default function Reveal({
   onSettled,
   onError,
 }) {
+  const slotRef = useRef(null);
   const canvasRef = useRef(null);
   const [baking, setBaking] = useState(true);
 
+  // Read every frame, so dragging a window edge or turning a phone is handled by the next frame
+  // rather than by a listener and a re-plan.
+  const layout = useCallback(() => {
+    const slot = slotRef.current;
+    const box = slot ? slot.getBoundingClientRect() : {left: 0, top: 0, width, height};
+    return {
+      stage: {w: window.innerWidth, h: window.innerHeight},
+      portrait: {x: box.left, y: box.top, w: box.width, h: box.height},
+    };
+  }, [width, height]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !triangles?.length) return undefined;
+    const slot = slotRef.current;
+    if (!canvas || !slot || !triangles?.length) return undefined;
 
     const abort = new AbortController();
     let stop = null;
@@ -37,23 +59,17 @@ export default function Reveal({
 
     (async () => {
       try {
-        // Device pixels per picture pixel, so the washes are as sharp as the screen allows and
-        // no sharper. Clamped to 2 for the same reason the animator clamps: a 3x phone would be
-        // baking and blending nine times the pixels for a difference nobody can see on paper.
-        const css = canvas.clientWidth || canvas.parentElement?.getBoundingClientRect().width || width;
+        // Per PICTURE pixel: the sprites are only ever drawn at the portrait's size, however
+        // large the canvas around them happens to be.
+        const slotWidth = slot.getBoundingClientRect().width || width;
         const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
         const palette = makePalette(paletteDomain ?? domainOf(triangles));
 
-        sprites = await bakeSprites(triangles, {scale: (css / width) * dpr, palette, signal: abort.signal});
+        sprites = await bakeSprites(triangles, {scale: (slotWidth / width) * dpr, palette, signal: abort.signal});
         if (abort.signal.aborted) return;
         setBaking(false);
 
-        stop = startFacetReveal(canvas, sprites, {
-          width,
-          height,
-          loop,
-          onComplete: () => onSettled?.(canvas),
-        });
+        stop = startFacetReveal(canvas, sprites, {width, height, loop, layout, onComplete: onSettled});
       } catch (error) {
         if (error?.name !== "AbortError") onError?.(error);
       }
@@ -68,12 +84,16 @@ export default function Reveal({
   }, [triangles, width, height, paletteDomain, replayKey, loop]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="reveal"
-      style={{aspectRatio: `${width} / ${height}`}}
-      aria-label="A face drawn as geometric washes"
-      data-baking={baking || undefined}
-    />
+    <>
+      <canvas ref={canvasRef} className="reveal-layer" aria-hidden="true" />
+      <div
+        ref={slotRef}
+        className="reveal-slot"
+        style={{aspectRatio: `${width} / ${height}`}}
+        role="img"
+        aria-label="A face drawn as geometric washes"
+        data-baking={baking || undefined}
+      />
+    </>
   );
 }

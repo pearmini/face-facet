@@ -4,6 +4,7 @@ import {facet, warmUp} from "face-facet";
 import Reveal from "./Reveal.jsx";
 import demo from "./demo.json";
 import {VIDEO_CONSTRAINTS, captureFromFile, captureFromVideo, describeCameraError} from "./capture.js";
+import {cropPortrait} from "./revealAnimation.js";
 import {toRecord, toThumbnail, validateRecord} from "./lib/record.js";
 import {addFacet} from "./lib/facetsApi.js";
 import {NOTE_LIMIT, addReport} from "./lib/reportsApi.js";
@@ -232,9 +233,16 @@ export default function App() {
     };
   }, [takeFile]);
 
-  const onSettled = useCallback((canvas) => {
-    settledCanvas.current = canvas;
-    canvas.toBlob((blob) => blob && setDownload(URL.createObjectURL(blob)), "image/png");
+  // The canvas is the window, so what it holds is a small picture in a great deal of paper.
+  // Anything that leaves — the download, the archive thumbnail — wants the picture cut out of it.
+  const onSettled = useCallback(({canvas, layout, dpr}) => {
+    const portrait = cropPortrait(canvas, layout, dpr);
+    settledCanvas.current = portrait;
+    setDownload((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return null;
+    });
+    portrait.toBlob((blob) => blob && setDownload(URL.createObjectURL(blob)), "image/png");
   }, []);
 
   const share = useCallback(async () => {

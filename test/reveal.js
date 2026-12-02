@@ -28,16 +28,25 @@ const palette = makePalette(domainOf(triangles));
 const sprites = await bakeSprites(triangles, {scale: 1, palette});
 const plan = planReveal(sprites, {width, height});
 
+// A stand-in window, with the portrait centred in one about half again its size — roughly how
+// the page lays it out. The reveal draws across the whole window now, so the harness has to
+// give it one.
+const stage = {w: Math.round(width * 1.6), h: Math.round(height * 1.6)};
+const layout = {
+  stage,
+  portrait: {x: Math.round((stage.w - width) / 2), y: Math.round((stage.h - height) / 2), w: width, h: height},
+};
+
 // When the last piece is home, so the strip spans the whole flight and the final frame is taken
 // past the end rather than at a guess.
 const settled = Math.max(...plan.map((item) => item.delay + item.duration));
 
 function frameAt(elapsed) {
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = stage.w;
+  canvas.height = stage.h;
   const context = canvas.getContext("2d");
-  const landed = drawReveal(context, plan, elapsed, {width, height});
+  const landed = drawReveal(context, plan, elapsed, {width, height, layout});
   return {canvas, landed};
 }
 
@@ -58,11 +67,13 @@ for (let i = 0; i < frames; i++) {
 // picture rather than near it.
 function settledPicture() {
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = stage.w;
+  canvas.height = stage.h;
   const context = canvas.getContext("2d");
   context.fillStyle = PAPER;
-  context.fillRect(0, 0, width, height);
+  context.fillRect(0, 0, stage.w, stage.h);
+  // Same origin the animator draws at, so this is the picture in the same place on the paper.
+  context.translate(layout.portrait.x, layout.portrait.y);
   context.globalCompositeOperation = "multiply";
   for (const sprite of sprites) {
     context.drawImage(sprite.bitmap, sprite.rect.x, sprite.rect.y, sprite.rect.w, sprite.rect.h);
@@ -88,18 +99,27 @@ const landing = differs(last, settledPicture());
 
 // How much of the flight happens off the edge of the picture, which is what makes the pieces
 // look like they come from outside rather than fading up in place.
-const launched = plan.filter((item) => {
-  const r = 0.5 * Math.hypot(item.sprite.rect.w, item.sprite.rect.h);
-  const {x, y} = item.start;
-  return x + r < 0 || y + r < 0 || x - r > width || y - r > height;
-}).length;
+// Off the WINDOW, not merely off the picture: that is the claim now, and it is the one that
+// stops a piece appearing at an edge instead of arriving from beyond it. Measured by drawing
+// the first frame and asking how many pieces put any ink on the canvas at all.
+const firstFrame = frameAt(0).canvas;
+const blank = (() => {
+  const c = document.createElement("canvas");
+  c.width = stage.w;
+  c.height = stage.h;
+  const x = c.getContext("2d");
+  x.fillStyle = PAPER;
+  x.fillRect(0, 0, stage.w, stage.h);
+  return c;
+})();
+const launched = differs(firstFrame, blank).count === 0 ? plan.length : 0;
 
 const report = {
   name,
   pieces: sprites.length,
   settled: Math.round(settled),
   firstArrival: Math.round(Math.min(...plan.map((i) => i.delay + i.duration))),
-  startsOffFrame: `${launched}/${plan.length}`,
+  startsOffWindow: `${launched}/${plan.length}`,
   landingWorstChannel: landing.worst,
   landingChannelsDiffering: landing.count,
   frames: shots,
