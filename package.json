@@ -33,6 +33,7 @@
     "reports": "node script/reports.js",
     "examples": "node script/make-examples.js",
     "bless": "node script/bless.js",
+    "rebake": "node script/rebake.js",
     "shoot": "node script/shoot.js",
     "prepublishOnly": "rm -rf dist && rollup -c"
   },
