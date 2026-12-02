@@ -18,8 +18,8 @@
   // flow from committed geometry.
   const group = document.createElement("select");
   group.style.height = "20px";
-  group.onchange = () => {
-    fill();
+  group.onchange = async () => {
+    await fill();
     update();
   };
   for (const key of Object.keys(categories)) {
@@ -35,17 +35,23 @@
   select.onchange = update;
   tool.append(select);
 
-  const cases = () => categories[group.value];
+  // The cases of the category on screen. Held rather than fetched on demand: a category is
+  // asked for its cases once, when it is chosen, and `looks off` has to go to the network for
+  // them.
+  let cases = {};
 
   // Rebuilt whenever the category changes, landing on that category's first case.
-  function fill() {
+  async function fill() {
     select.innerHTML = "";
-    for (const key of Object.keys(cases())) {
+    select.disabled = true;
+    cases = await categories[group.value]();
+    for (const key of Object.keys(cases)) {
       const option = document.createElement("option");
       option.value = key;
       option.textContent = key;
       select.append(option);
     }
+    select.disabled = false;
   }
 
   // Saves this case to test/fixtures, so the geometry can be replayed and tested off the page.
@@ -56,7 +62,7 @@
   save.textContent = "Save";
   save.onclick = async () => {
     const name = select.value;
-    const current = cases()[name];
+    const current = cases[name];
     // `outlines` is null when the landmarker found no face, and a fixture without them has
     // nothing to replay — so that is checked rather than the result merely being present.
     if (!current.result?.outlines)
@@ -75,7 +81,10 @@
     } catch (error) {
       say(`save failed: ${error.message}`);
     } finally {
-      save.disabled = false;
+      // Back to whatever the category allows, not unconditionally enabled: the category can
+      // change while a save is in flight, and this would otherwise light the button up on one
+      // that has nothing to save.
+      savable();
     }
   };
   tool.append(save);
@@ -102,6 +111,11 @@
   }
 
   const container = document.createElement("div");
+  // Said here, synchronously, rather than waiting for the first render below. script/shoot.js
+  // waits for this word to go away before it screenshots, and the menu now has an `await` in
+  // front of it — so leaving the container empty until after that would give shoot a moment
+  // where nothing says "Loading…" and nothing is drawn yet.
+  container.textContent = "Loading…";
   document.body.append(container);
 
   // Init from URL, such as ?name=portraitMan. The category is looked up from the case rather
@@ -110,8 +124,11 @@
   const initialName = new URL(location).searchParams.get("name");
   const initialGroup = categoryOf(initialName);
   if (initialGroup) group.value = initialGroup;
-  fill();
-  if (initialGroup) select.value = initialName;
+  await fill();
+  // Only if the guess was right. `categoryOf` sends an unknown name to the fetched category,
+  // where it may well not be — a report that was deleted, or a typo — and setting `value` to
+  // something absent empties the select and leaves nothing to render.
+  if (initialName && Object.hasOwn(cases, initialName)) select.value = initialName;
   savable();
   render();
 
@@ -135,7 +152,12 @@
   async function render() {
     say("");
     container.innerHTML = "Loading…";
-    const node = await cases()[select.value]();
+    const current = cases[select.value];
+    if (!current) {
+      container.innerHTML = `no case named ${select.value || "(none)"}`;
+      return;
+    }
+    const node = await current();
     container.innerHTML = "";
     container.append(node);
   }

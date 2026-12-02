@@ -22,8 +22,12 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 // storage, none of which this does — two reads with a header is the whole of it, and the dev
 // page should not pull a library in to make them.
 async function query(search) {
+  // A deadline, because the failure this has to survive is not only a refused request but a
+  // request that never answers — on hotel wifi the menu would otherwise wait for ever with
+  // nothing on screen explaining why.
   const response = await fetch(`${url}/rest/v1/reports?${search}`, {
     headers: {apikey: key, Authorization: `Bearer ${key}`},
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
   return response.json();
@@ -137,16 +141,29 @@ async function load() {
   }
   const rows = await query("select=id,created_at,width,height,options,note&order=created_at.desc");
   if (!rows.length) return {noReports: explain(["The reports table is empty."])};
+  // Keyed by the whole id. The first block of a uuid would read better in the menu, but two
+  // reports sharing one would silently collide and the second would replace the first — a
+  // report quietly missing is the one failure this page must not have.
   const cases = {};
-  // A uuid cannot be a JavaScript name and would not be readable in a menu anyway. The first
-  // block is short enough to read and long enough to find the row; the whole id is printed on
-  // the case itself.
-  for (const row of rows) cases[`report${row.id.slice(0, 8)}`] = reportCase(row);
+  for (const row of rows) cases[row.id] = reportCase(row);
   return cases;
 }
 
-// Caught rather than thrown. This module is imported by the menu, so an unhandled rejection
-// here would take the pipeline cases down with it — and those need no network at all.
-export default await load().catch((error) => ({
-  unavailable: explain(["The reports could not be fetched.", "", String(error.message ?? error)]),
-}));
+// Loaded when the category is chosen, not when this module is imported.
+//
+// A top-level `await` here would put a Supabase round trip in the module graph of the whole
+// page: the ten pipeline cases, which need no network at all, could not render until it
+// settled, and script/shoot.js — which waits on the page the moment it loads — would
+// screenshot an empty document. Deferring it costs one `await` in the menu and nothing else.
+//
+// The result is remembered, so switching categories back and forth is one request, not one per
+// switch. A failure is remembered too, deliberately: it becomes a case that says what went
+// wrong, and reloading the page is how you retry.
+let loaded = null;
+
+export default function cases() {
+  loaded ??= load().catch((error) => ({
+    unavailable: explain(["The reports could not be fetched.", "", String(error.message ?? error)]),
+  }));
+  return loaded;
+}

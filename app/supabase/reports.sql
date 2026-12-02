@@ -1,5 +1,10 @@
 -- "Looks off?" — where a picture that came out wrong gets sent.
 --
+-- Applied by hand, like facets.sql beside it. There is no migration directory in this
+-- repository on purpose: a lone migration that alters this table without creating it would
+-- abort a `supabase db reset` on the line below, and half a migration system is worse than
+-- none. This file is the record of what the table is.
+--
 -- Read and written through the anon key, the same as `facets`. That key ships inside the
 -- JavaScript at facet.bairui.dev, so in practice these rows are public: anyone who opens the
 -- page holds the key that reads them.

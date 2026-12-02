@@ -2,9 +2,8 @@
 //
 //   node script/reports.js    -- list them, newest first
 //
-// Listing only. The dev page fetches the reports itself and draws them — see
-// test/cases/looksoff.js — so nothing here writes a copy of somebody's face geometry into the
-// repository.
+// Listing only — there is no command that writes one to disk. The dev page fetches the reports
+// and draws them, so nothing here puts a copy of somebody's face geometry in the repository.
 //
 // `reports` is readable through the anon key, the same as `facets` — see app/supabase/reports.sql
 // for what that means and why it was changed. So this needs no credential of its own: it reads
@@ -16,7 +15,6 @@
 import {existsSync} from "node:fs";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {createClient} from "@supabase/supabase-js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const envFile = join(root, "app", ".env.local");
@@ -30,18 +28,26 @@ if (!url || !key) {
   process.exit(1);
 }
 
-const supabase = createClient(url, key, {auth: {persistSession: false}});
+// Plain REST. @supabase/supabase-js is a dependency of the app workspace, not of the root, so
+// importing it here works only while npm happens to hoist it — and the client's job is auth,
+// realtime and storage, none of which one GET needs.
+async function query(search) {
+  const response = await fetch(`${url}/rest/v1/reports?${search}`, {
+    headers: {apikey: key, Authorization: `Bearer ${key}`},
+  });
+  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+  return response.json();
+}
 
 // The list never asks for `outlines`. It is the large half — a hundred kilobytes a row — and
 // Postgres keeps it compressed out of line, so a column nobody selects costs this query
 // nothing. `save` is the one command that pays for it.
-const columns = "id,created_at,width,height,seed,options,note,pieces";
+const columns = "id,created_at,width,height,note,pieces";
 
 const [command = "list"] = process.argv.slice(2);
 
 if (command === "list") {
-  const {data, error} = await supabase.from("reports").select(columns).order("created_at", {ascending: false});
-  if (error) throw error;
+  const data = await query(`select=${columns}&order=created_at.desc`);
   if (!data.length) {
     console.log("no reports yet.");
     process.exit(0);

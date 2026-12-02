@@ -1,12 +1,14 @@
 import {recordColumns} from "./record.js";
 import {getSupabase} from "./supabase.js";
 
-// "Looks off?" — a write-only drop box.
+// "Looks off?" — where a picture that came out wrong gets sent.
 //
-// Separate from the gallery because the two asks are different. Adding a portrait publishes it;
-// reporting a bad one does not, and someone who thinks the picture is wrong is the last person
-// who should have it put on a public page. So `reports` has an insert policy and no select
-// policy at all: not readable by anyone through this key, including whoever sent it.
+// Separate from the gallery because the two asks are different: adding a portrait publishes it
+// in a page anyone browses, where a report goes somewhere nobody browses.
+//
+// It is not, however, secret. `reports` carries the same select policy `facets` does, so this
+// key reads it as well as writes it — see app/supabase/reports.sql for why that was changed
+// and what follows from it. The honest summary is that a report is unlisted, not private.
 //
 // Nothing here identifies a device. No `browser_id`, deliberately — it would let reports be
 // joined to gallery entries and to each other, and it buys only the ability to retract one.
