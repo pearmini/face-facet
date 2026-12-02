@@ -268,7 +268,7 @@ export default function App() {
                 loop
               />
             </div>
-            <p className="lede">Turn a portrait into shapes, reveal a personality.</p>
+            <p className="lede">Turn a portrait into shapes, reveal hidden simplicity!</p>
             <div className="actions">
               <span className="hinted">
                 <button type="button" className="btn btn--dark" aria-describedby="camera-hint" onClick={startCamera}>
