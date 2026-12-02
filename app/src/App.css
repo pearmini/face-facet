@@ -419,6 +419,26 @@
   background: rgba(20, 20, 20, 0.06);
 }
 
+/* A section of the gallery: a title and a grid under it. The first one carries less space
+   above it than the ones that follow, so the page starts at the bar rather than a gap. */
+.section + .section {
+  margin-top: 2rem;
+}
+
+.section__title {
+  margin: 1.25rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+
+/* The grid sits closer to its own title than sections sit to each other, so a title belongs
+   to what is under it rather than floating between two grids. */
+.section__title + .grid {
+  margin-top: 0.6rem;
+}
+
 .grid {
   list-style: none;
   margin: 1.25rem 0 0;

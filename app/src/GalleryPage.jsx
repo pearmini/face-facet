@@ -100,10 +100,10 @@ export default function GalleryPage() {
   const [cursor, setCursor] = useState(null);
   const [done, setDone] = useState(!isGalleryConfigured());
   const [error, setError] = useState(null);
-  // Nothing is drawn until the first page of saved portraits has arrived, because the examples
-  // and the saved ones share one grid and the saved ones come first. Drawing the examples
-  // straight away and prepending to them later is what made the whole grid jump sideways the
-  // moment the request landed. With no gallery configured there is nothing to wait for.
+  // Only the community half waits. While the two shared one grid, with the saved portraits
+  // first, nothing could be drawn until the request landed — anything drawn earlier was shoved
+  // sideways when it did. In two sections the examples are above the fold and never move, so
+  // they paint immediately and the section below fills in under them.
   const [settled, setSettled] = useState(!isGalleryConfigured());
   const loading = useRef(false);
   const sentinel = useRef(null);
@@ -161,31 +161,45 @@ export default function GalleryPage() {
       <main className="sheet">
         {error && <p className="notice">{error}</p>}
 
-        {!settled ? (
-          <div className="sheet__waiting">
-            <Spinner label="Loading the gallery" />
-          </div>
-        ) : (
-          <>
-            {/* One grid. Portraits people added come first, then the ten that ship with the
-                app so the page is never an empty room — and so it works with no backend at
-                all, which is how it runs until a Supabase project is set up. */}
-            <ul className="grid">
-              {cards.map((card) => (
-                <Cell
-                  key={card.id}
-                  id={card.id}
-                  card={card}
-                  to={`/facet/${card.id}`}
-                  onRemove={card.mine ? () => remove(card) : undefined}
-                />
-              ))}
-              {examples.map((example) => (
-                <Cell key={example.name} id={example.name} card={example} to={`/facet/${example.name}`} />
-              ))}
-            </ul>
-            {isGalleryConfigured() && <div ref={sentinel} className="sentinel" />}
-          </>
+        {/* The ten that ship with the app, first and always. They need no backend, so this
+            section is the whole page until a Supabase project is set up — and the page is
+            never an empty room. */}
+        <section className="section">
+          <h2 className="section__title">Examples</h2>
+          <ul className="grid">
+            {examples.map((example) => (
+              <Cell key={example.name} id={example.name} card={example} to={`/facet/${example.name}`} />
+            ))}
+          </ul>
+        </section>
+
+        {/* What people added themselves. Its own section rather than the same grid, because
+            the two are not the same claim: one is a set of faces chosen to show what this
+            does, the other is whoever has been here. */}
+        {isGalleryConfigured() && (
+          <section className="section">
+            <h2 className="section__title">From the community</h2>
+            {!settled ? (
+              <div className="sheet__waiting">
+                <Spinner label="Loading the gallery" />
+              </div>
+            ) : cards.length === 0 ? (
+              <p className="hint">Nobody has added one yet.</p>
+            ) : (
+              <ul className="grid">
+                {cards.map((card) => (
+                  <Cell
+                    key={card.id}
+                    id={card.id}
+                    card={card}
+                    to={`/facet/${card.id}`}
+                    onRemove={card.mine ? () => remove(card) : undefined}
+                  />
+                ))}
+              </ul>
+            )}
+            <div ref={sentinel} className="sentinel" />
+          </section>
         )}
       </main>
     </div>
