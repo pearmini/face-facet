@@ -25,6 +25,7 @@ export default function App() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const reportRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   // Bumped whenever the user leaves, so a pipeline still running cannot commit its result into
@@ -63,6 +64,15 @@ export default function App() {
   useWakeLock(phase === "preview" || phase === "working");
 
   useEffect(() => () => stopStream(), [stopStream]);
+
+  // One source of truth: `reporting` drives the element, rather than the element keeping its
+  // own idea of whether it is open.
+  useEffect(() => {
+    const dialog = reportRef.current;
+    if (!dialog) return;
+    if (reporting && !dialog.open) dialog.showModal();
+    if (!reporting && dialog.open) dialog.close();
+  }, [reporting]);
 
   // Warm-up on the first gesture, never on load. The models are tens of megabytes and somebody
   // who opens the page and reads it should not pay for them. Started alongside the camera, so
@@ -304,13 +314,25 @@ export default function App() {
               </button>
             </PortraitView>
 
-            {archive && !reporting && (
+            {archive && (
               <button type="button" className="linkish" onClick={() => setReporting(true)}>
                 Looks off?
               </button>
             )}
-            {archive && reporting && (
-              <div className="report">
+
+            {/* In a dialog rather than unfolded under the buttons. Inline, it pushed an
+                explanation, a text box and two more buttons into the same column as the
+                picture and the four controls already there, and the screen went tight enough
+                that the last row fell off the bottom. A dialog leaves the page where it was,
+                and the native element brings a backdrop, focus trapping and Escape with it. */}
+            <dialog
+              ref={reportRef}
+              className="dialog"
+              onClose={() => setReporting(false)}
+              onClick={(event) => event.target === reportRef.current && setReporting(false)}
+            >
+              <div className="dialog__body">
+                <h2 className="dialog__title">Looks off?</h2>
                 <p className="hint">
                   Sends the shape data — the outlines, not your photo — so this can be reproduced and fixed. Nothing
                   identifies you or this device.
@@ -331,7 +353,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
-            )}
+            </dialog>
           </div>
         )}
 
