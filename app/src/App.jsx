@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import {facet, warmUp} from "face-facet";
+import Bar from "./Bar.jsx";
 import PortraitView from "./PortraitView.jsx";
 import Reveal from "./Reveal.jsx";
 import Spinner from "./Spinner.jsx";
@@ -223,14 +224,14 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="bar">
-        <button type="button" className="wordmark" onClick={goHome}>
-          Face Facet
-        </button>
-        <Link className="bar__link" to="/archive">
-          Archive
-        </Link>
-      </header>
+      <Bar
+        onHome={goHome}
+        right={
+          <Link className="bar__link" to="/archive">
+            Archive
+          </Link>
+        }
+      />
 
       <main className={`stage stage--${phase}`}>
         {phase === "idle" && (

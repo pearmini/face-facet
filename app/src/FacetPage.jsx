@@ -1,6 +1,7 @@
 import {useEffect, useState} from "react";
 import {Link, useParams} from "react-router-dom";
 import {faceShapes} from "face-facet";
+import Bar from "./Bar.jsx";
 import PortraitView from "./PortraitView.jsx";
 import examples from "./examples.json";
 import {getFacet} from "./lib/facetsApi.js";
@@ -48,14 +49,13 @@ export default function FacetPage() {
 
   return (
     <div className="app">
-      <header className="bar">
-        <Link className="wordmark" to="/">
-          Face Facet
-        </Link>
-        <Link className="bar__link" to="/archive">
-          Archive
-        </Link>
-      </header>
+      <Bar
+        right={
+          <Link className="bar__link" to="/archive">
+            Archive
+          </Link>
+        }
+      />
       <main className="stage">
         <div className="panel">
           {error && <p className="notice">{error}</p>}

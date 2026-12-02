@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
+import Bar from "./Bar.jsx";
 import examples from "./examples.json";
 import {deleteFacet, listFacets} from "./lib/facetsApi.js";
 import {isArchiveConfigured} from "./lib/supabase.js";
@@ -151,14 +152,13 @@ export default function ArchivePage() {
 
   return (
     <div className="app app--scroll">
-      <header className="bar">
-        <Link className="wordmark" to="/">
-          Face Facet
-        </Link>
-        <Link className="bar__link" to="/">
-          Back
-        </Link>
-      </header>
+      <Bar
+        right={
+          <Link className="bar__link" to="/">
+            Back
+          </Link>
+        }
+      />
       <main className="sheet">
         {error && <p className="notice">{error}</p>}
 

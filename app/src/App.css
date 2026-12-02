@@ -20,10 +20,13 @@
   gap: 1rem;
 }
 
+/* Monospace, which suits a name made of geometry. The system stack rather than a webfont, so
+   it costs no network and is already rendering on the first paint. */
 .wordmark {
-  font-size: 1.15rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   user-select: none;
   background: none;
   border: 0;
@@ -35,8 +38,14 @@
 /* A pill, not a quiet grey word. The archive is the second half of the app and it was sitting
    in the corner looking like a caption — at the same weight as the wordmark and in the same
    shape as the buttons, it reads as somewhere to go. */
-.bar__link {
+.bar__end {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bar__link {
   color: var(--ink);
   text-decoration: none;
   font-size: 1rem;
@@ -313,6 +322,23 @@
 }
 
 /* The page you are already on, named but not offered as a link. */
+/* Icon only, so it is a square of the same height as the pill beside it rather than a pill
+   with a picture in it. */
+.bar__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  transition: background-color 0.15s ease;
+}
+
+.bar__icon:hover {
+  background: rgba(20, 20, 20, 0.06);
+}
+
 .grid {
   list-style: none;
   margin: 1.25rem 0 0;
