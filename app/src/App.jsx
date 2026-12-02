@@ -372,11 +372,19 @@ export default function App() {
               <button type="button" className="btn" onClick={() => setReplayKey((k) => k + 1)}>
                 Replay
               </button>
-              {download && (
-                <a className="btn" href={download} download="face-facet.png">
-                  Download
-                </a>
-              )}
+              {/* Always here, waiting rather than arriving. The file is only ready once the last
+                  piece lands, so rendering it conditionally made the row grow from two buttons
+                  to three at exactly that moment — the buttons jumped sideways just as the
+                  picture finished, which read as a flicker. */}
+              <a
+                className="btn"
+                href={download ?? undefined}
+                download="face-facet.png"
+                aria-disabled={download ? undefined : "true"}
+                tabIndex={download ? undefined : -1}
+              >
+                Download
+              </a>
               {archive &&
                 (saved ? (
                   <Link className="btn btn--dark" to={`/facet/${saved}`}>
@@ -388,7 +396,7 @@ export default function App() {
                   </button>
                 ))}
               <button type="button" className="btn" onClick={goHome}>
-                Again
+                Back
               </button>
             </div>
 

@@ -43,17 +43,26 @@ export function captureFromVideo(video) {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
   if (!vw || !vh) throw new Error("the camera has not produced a frame yet");
-  const {width, height} = workingSize(vw, vh);
+
+  // The centre square, which is exactly what the square preview shows: `object-fit: cover` on a
+  // square box crops a 16:9 frame to its middle. Taking the whole frame instead would hand back
+  // a wider picture than the one somebody just framed their face inside, and the sides it added
+  // are the parts they could not see while arranging it.
+  const side = Math.min(vw, vh);
+  const sx = (vw - side) / 2;
+  const sy = (vh - side) / 2;
+  const {width} = workingSize(side, side);
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
-  canvas.height = height;
+  canvas.height = width;
   const context = canvas.getContext("2d", {willReadFrequently: false});
+  // Mirrored, and resampled once: the crop, the flip and the downscale are one drawImage.
   context.save();
   context.scale(-1, 1);
-  context.drawImage(video, -width, 0, width, height);
+  context.drawImage(video, sx, sy, side, side, -width, 0, width, width);
   context.restore();
-  return {canvas, width, height};
+  return {canvas, width, height: width};
 }
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;

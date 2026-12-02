@@ -107,9 +107,17 @@
   color: var(--paper);
 }
 
-.btn[disabled] {
+.btn[disabled],
+.btn[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
+  pointer-events: none;
+}
+
+/* The finished picture wants room before the controls under it, more than the working screens
+   need between their parts. */
+.stage--result .actions {
+  margin-top: clamp(0.75rem, 3.5vh, 2rem);
 }
 
 .linkish {
@@ -124,8 +132,15 @@
 /* A rounded rectangle keeping the photograph's own proportions, rather than bio-glyph's circle.
    Faces make tall pictures, and a circular mask would both crop them and clip the arc the
    pieces fly in along, which is the thing worth seeing. */
+/* The camera box: square, and the same size as the example on the front page, so the step
+   from looking at one to taking your own does not change shape under you. Square rather than
+   the camera's own 16:9 because that is what gets captured — see captureFromVideo, which takes
+   the same centre crop this shows. A preview that is not the picture is worse than no preview.
+   The height budget goes INTO the width: `max-height` clamps a box but never feeds back into
+   its width, so it beats `aspect-ratio` and leaves a squashed rectangle. */
 .viewport {
-  width: min(80vmin, 420px);
+  width: min(84vmin, 520px, 70vh);
+  aspect-ratio: 1;
   border-radius: 18px;
   overflow: hidden;
   background: #efe9dd;
@@ -133,9 +148,16 @@
   place-items: center;
 }
 
+/* The finished picture is drawn on the window-wide canvas underneath, so this is only a box
+   reserving its place. Everything that makes the camera box a box is taken back off: a panel
+   of paper here sat ON TOP of the canvas's own paper and showed as a faint square over the
+   portrait, and the square shape itself is the camera's, not the picture's. */
 .viewport--art {
-  background: var(--paper);
   width: min(86vmin, 460px);
+  aspect-ratio: auto;
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
 }
 
 .viewport__video {
@@ -154,6 +176,8 @@
 
 .viewport__frozen {
   width: 100%;
+  height: 100%;
+  object-fit: cover;
   display: block;
   filter: saturate(0.4) brightness(1.05);
   opacity: 0.65;
@@ -300,14 +324,13 @@
    roughly square but a tall one would otherwise push the buttons off a short phone, and the
    buttons are the thing the page is actually for. */
 .hero {
-  width: min(84vmin, 520px);
-  max-height: 52vh;
+  /* Same reasoning as .viewport: a `max-height` here was clamping the slot to 426px while the
+     picture carried on being drawn at its own 464, so the measured slot and the drawing had
+     quietly stopped agreeing. The vh term is sized for the example's aspect, a little wider
+     than tall. */
+  width: min(84vmin, 520px, 62vh);
   display: grid;
   place-items: center;
-}
-
-.hero .reveal-slot {
-  max-height: 52vh;
 }
 
 /* Reachable by a screen reader, absent on screen: the page still needs a heading, but here the
