@@ -1,5 +1,6 @@
 <script type="module">
   import {categories, categoryOf} from "./cases/index.js";
+  import {setResolved} from "./cases/looksoff.js";
   import {fixtureFiles} from "./fixture.js";
 
   // The panels are laid out against the window width, so the page gives them all of it.
@@ -42,16 +43,39 @@
 
   // Rebuilt whenever the category changes, landing on that category's first case.
   async function fill() {
-    select.innerHTML = "";
     select.disabled = true;
     cases = await categories[group.value]();
-    for (const key of Object.keys(cases)) {
+    options();
+    select.disabled = false;
+  }
+
+  // The entries, in the order they should be read: whatever the category gave, then the
+  // resolved reports after it.
+  //
+  // `value` stays the bare case name even where the label does not, because `?name=` is built
+  // from it — script/shoot.js makes those addresses and so does every link anybody saved, and
+  // a value of "[resolved] <id>" would break all of them.
+  //
+  // Called again after a toggle rather than refetching: the flag is on the case, so the entry
+  // relabels and moves without another round trip to the table.
+  function options() {
+    const chosen = select.value;
+    // A stable sort, which `Array.prototype.sort` is required to be — so within each half the
+    // category's own order survives, newest report first. A category with no resolved cases,
+    // which is every `test` case, comes out in exactly the order it went in.
+    const keys = Object.keys(cases).sort(
+      (a, b) => Number(cases[a].resolved ?? false) - Number(cases[b].resolved ?? false),
+    );
+    select.innerHTML = "";
+    for (const key of keys) {
       const option = document.createElement("option");
       option.value = key;
-      option.textContent = key;
+      option.textContent = cases[key].resolved ? `[resolved] ${key}` : key;
       select.append(option);
     }
-    select.disabled = false;
+    // Put the selection back. Rebuilding the list drops it, and the case on screen has not
+    // changed just because its entry moved down the menu.
+    if (chosen && Object.hasOwn(cases, chosen)) select.value = chosen;
   }
 
   // Saves this case to test/fixtures, so the geometry can be replayed and tested off the page.
@@ -88,6 +112,50 @@
     }
   };
   tool.append(save);
+
+  // Marks the report on screen dealt with, or opens it again.
+  //
+  // One button rather than one per row, because the list is a <select> and an option cannot
+  // hold a control. It acts on what is selected, which is the same way Save works.
+  //
+  // Nothing is deleted and nothing is hidden: a resolved report still replays, still answers to
+  // its `?name=` link, and sits at the end of the menu saying what it is. The reason to be able
+  // to open one again is that marking it resolved is a judgement, and judgements are wrong.
+  const resolve = document.createElement("button");
+  resolve.onclick = async () => {
+    const name = select.value;
+    const current = cases[name];
+    if (!current) return;
+    const next = !current.resolved;
+    resolve.disabled = true;
+    say(next ? "resolving…" : "reopening…");
+    try {
+      // Trusted from the answer rather than assumed from `next`: the server reads the row back,
+      // so this is what the table now says rather than what the click intended.
+      current.resolved = await setResolved(name, next);
+      options();
+      resolvable();
+      say(current.resolved ? "resolved" : "reopened");
+    } catch (error) {
+      say(`${next ? "resolve" : "reopen"} failed: ${error.message}`);
+      resolvable();
+    }
+  };
+  tool.append(resolve);
+
+  // Only a report has anything to resolve. The three report fixtures under `test` look like
+  // reports and are not — they are committed geometry with no row behind them — so this goes by
+  // whether the case carries the flag rather than by whether it looks like one.
+  function resolvable() {
+    const current = cases[select.value];
+    const can = typeof current?.resolved === "boolean";
+    resolve.disabled = !can;
+    resolve.hidden = !can;
+    resolve.textContent = current?.resolved ? "Reopen" : "Resolve";
+    resolve.title = current?.resolved
+      ? "Mark this report unresolved again"
+      : "Mark this report dealt with: it keeps its link and moves to the end of the menu";
+  }
 
   // Only the pipeline cases have anything to write. Offered elsewhere, the button could only
   // ever answer "nothing to save yet", which reads as a case that failed rather than one that
@@ -133,6 +201,7 @@
   // something absent empties the select and leaves nothing to render.
   if (initialName && Object.hasOwn(cases, initialName)) select.value = initialName;
   savable();
+  resolvable();
   render();
 
   document.onkeydown = (event) => {
@@ -148,6 +217,7 @@
 
   function update() {
     savable();
+    resolvable();
     history.pushState(null, "", `?name=${select.value}`);
     render();
   }

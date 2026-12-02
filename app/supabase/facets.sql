@@ -68,6 +68,20 @@ create policy facets_delete_own on public.facets
 
 grant select, insert, delete on public.facets to anon, authenticated;
 
+-- No update, which is what `npm run rebake` needs the service key for. Said as a `revoke`
+-- rather than left to the `grant` above, because the grant does not imply it: a Supabase
+-- project ships default privileges granting ALL on new tables in `public` to anon and
+-- authenticated, so naming some privileges adds to that set and never narrows it. Before this
+-- line `anon` held the update privilege here and the only thing refusing a write was the
+-- absence of a policy — measured, not assumed: a missing privilege answers `403 permission
+-- denied`, while row-level security filtering every row answers `204` and changes nothing, and
+-- this table answered 204.
+--
+-- Nothing was writable that should not have been, since there is no update policy. This is the
+-- second layer saying so, and the one that survives somebody adding a policy later. The
+-- service role bypasses row-level security and is unaffected, which is how rebake works.
+revoke update on public.facets from anon, authenticated;
+
 -- A soft brake on flooding. Advisory for the same reason the delete policy is: browser_id is
 -- whatever the client says. Making it real would mean a server holding the service key, which
 -- is the one piece of backend this design would be worth adding.

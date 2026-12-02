@@ -36,9 +36,20 @@ create table if not exists public.reports (
   note       text check (note is null or char_length(note) <= 500),
   created_at timestamptz not null default now(),
 
+  -- Triage, not content: null means open, a timestamp means dealt with. A resolved report is
+  -- still served and still replays — it sorts to the end of the dev page's menu and says so in
+  -- its name. Nothing is hidden, because a report that disappears when it is marked is a
+  -- report you cannot check you were right about.
+  resolved_at timestamptz,
+
   constraint reports_pieces_size check (pg_column_size(pieces) < 65536),
   constraint reports_outlines_size check (pg_column_size(outlines) < 2097152)
 );
+
+-- For a table that already exists, which is every one of them: `create table if not exists`
+-- above leaves an existing table alone, column list and all. Idempotent, so this file stays
+-- something you can paste whole into the SQL editor and run twice.
+alter table public.reports add column if not exists resolved_at timestamptz;
 
 create index if not exists reports_created_idx on public.reports (created_at desc);
 
@@ -55,6 +66,32 @@ create policy reports_insert_public on public.reports
   for insert to anon, authenticated with check (jsonb_array_length(pieces) >= 1);
 
 grant select, insert on public.reports to anon, authenticated;
+
+-- And explicitly take `update` away, which the `grant` above does not do by implication. A
+-- Supabase project ships default privileges granting ALL on new tables in `public` to anon and
+-- authenticated, so naming some privileges in a `grant` adds to that set and never narrows it:
+-- before this line `anon` held the update privilege here, and the only thing refusing a write
+-- was the absence of a policy.
+--
+-- Measured rather than assumed. A missing privilege answers `403 permission denied`; row-level
+-- security filtering every candidate row answers `204` and changes nothing. Both this table
+-- and `facets` answered 204, so the privilege was there and the policies were doing all the
+-- work. Nothing was ever writable that should not have been — there is no update policy — but
+-- one layer was claiming to be two, and this is the layer that survives somebody adding a
+-- policy later for a reason that seemed good at the time.
+--
+-- It matters most here. This key ships inside the JavaScript at facet.bairui.dev, so anything
+-- anon may do is something every visitor may do — and a stranger able to flip `resolved_at`
+-- could quietly empty the queue of things to look at.
+--
+-- The service role bypasses row-level security and is unaffected by this line, which is the
+-- whole arrangement: resolving is not done from a browser holding the anon key.
+revoke update on public.reports from anon, authenticated;
+
+-- Instead, the dev page's button posts to its own vite dev server (see `resolveReport` in vite.config.js), which holds
+-- SUPABASE_SERVICE_ROLE_KEY on the Node side and writes the one column. That key goes round
+-- row-level security entirely, lives only in app/.env.local, and is never bundled. The button
+-- therefore works where the dev page works, on one machine, which is where triage happens.
 
 -- A brake, which this table had none of while `facets` refuses a browser after sixty inserts
 -- an hour. A row here may carry two megabytes of outlines and the policy accepts any insert

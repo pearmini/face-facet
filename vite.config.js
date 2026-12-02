@@ -1,8 +1,52 @@
 import {mkdirSync, writeFileSync} from "node:fs";
 import {join, resolve} from "node:path";
-import {defineConfig} from "vite";
+import {defineConfig, loadEnv} from "vite";
 
 const FIXTURES = resolve(import.meta.dirname, "test/fixtures");
+
+// Only from the dev page itself. A dev server answers on localhost to whatever is running in
+// the browser, so without this any other page open at the time could post to these endpoints —
+// overwrite a fixture, or reach the table with a key the browser is not supposed to hold.
+function sameOrigin(request) {
+  const from = request.headers.origin;
+  return !from || from === `http://${request.headers.host}` || from === `https://${request.headers.host}`;
+}
+
+// A JSON body, decoded as one stream rather than chunk by chunk. A fixture runs to a couple of
+// hundred kilobytes and arrives in pieces, and a character split across two of them comes back
+// as U+FFFD if each piece is turned into text on its own — the notes are full of em dashes, so
+// a fixture would be saved quietly corrupted.
+function readBody(request) {
+  return new Promise((ok, fail) => {
+    request.setEncoding("utf8");
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("error", fail);
+    request.on("end", () => ok(body));
+  });
+}
+
+// One endpoint, one shape: check the origin, read JSON, answer JSON, and turn a thrown message
+// into a 400 rather than letting it hang the page waiting for a body that never comes.
+function endpoint(path, handle) {
+  return (server) => {
+    server.middlewares.use(path, async (request, response, next) => {
+      if (request.method !== "POST") return next();
+      response.setHeader("content-type", "application/json");
+      if (!sameOrigin(request)) {
+        response.statusCode = 403;
+        return response.end(JSON.stringify({ok: false, error: `not from this page: ${request.headers.origin}`}));
+      }
+      try {
+        const answer = await handle(JSON.parse(await readBody(request)), server);
+        response.end(JSON.stringify({ok: true, ...answer}));
+      } catch (error) {
+        response.statusCode = 400;
+        response.end(JSON.stringify({ok: false, error: error.message}));
+      }
+    });
+  };
+}
 
 // Lets the Save button on the dev page write a fixture into the repository.
 //
@@ -15,49 +59,71 @@ const FIXTURES = resolve(import.meta.dirname, "test/fixtures");
 function saveFixture() {
   return {
     name: "save-fixture",
-    configureServer(server) {
-      server.middlewares.use("/fixture", (request, response, next) => {
-        if (request.method !== "POST") return next();
-        // Only from the dev page itself. A dev server answers on localhost to whatever is
-        // running in the browser, so without this any other page open at the time could
-        // overwrite a fixture.
-        const from = request.headers.origin;
-        if (from && from !== `http://${request.headers.host}` && from !== `https://${request.headers.host}`) {
-          response.statusCode = 403;
-          return response.end(JSON.stringify({ok: false, error: `not from this page: ${from}`}));
-        }
-        // Decoded as one stream rather than chunk by chunk. A body runs to a couple of hundred
-        // kilobytes and arrives in pieces, and a character split across two of them comes back
-        // as U+FFFD if each piece is turned into text on its own — the notes are full of em
-        // dashes, so a fixture would be saved quietly corrupted.
-        request.setEncoding("utf8");
-        let body = "";
-        request.on("data", (chunk) => (body += chunk));
-        request.on("end", () => {
-          response.setHeader("content-type", "application/json");
-          try {
-            const {name, files} = JSON.parse(body);
-            // The name arrives from a page and is about to name a file, so it is checked rather
-            // than trusted: a case is a JavaScript export name and cannot hold a slash or a dot.
-            if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) throw new Error(`not a case name: ${JSON.stringify(name)}`);
-            mkdirSync(FIXTURES, {recursive: true});
-            const written = [];
-            for (const [suffix, text] of Object.entries(files)) {
-              if (!/^[a-z]+\.json$/.test(suffix)) throw new Error(`not a fixture file: ${JSON.stringify(suffix)}`);
-              if (typeof text !== "string") throw new Error(`${suffix} is not text`);
-              const path = join(FIXTURES, `${name}.${suffix}`);
-              writeFileSync(path, text);
-              written.push({file: `test/fixtures/${name}.${suffix}`, bytes: text.length});
-            }
-            console.log(`saved ${written.map((d) => `${d.file} (${(d.bytes / 1024).toFixed(1)} KB)`).join(", ")}`);
-            response.end(JSON.stringify({ok: true, written}));
-          } catch (error) {
-            response.statusCode = 400;
-            response.end(JSON.stringify({ok: false, error: error.message}));
-          }
-        });
+    configureServer: endpoint("/fixture", ({name, files}) => {
+      // The name arrives from a page and is about to name a file, so it is checked rather
+      // than trusted: a case is a JavaScript export name and cannot hold a slash or a dot.
+      if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) throw new Error(`not a case name: ${JSON.stringify(name)}`);
+      mkdirSync(FIXTURES, {recursive: true});
+      const written = [];
+      for (const [suffix, text] of Object.entries(files)) {
+        if (!/^[a-z]+\.json$/.test(suffix)) throw new Error(`not a fixture file: ${JSON.stringify(suffix)}`);
+        if (typeof text !== "string") throw new Error(`${suffix} is not text`);
+        const path = join(FIXTURES, `${name}.${suffix}`);
+        writeFileSync(path, text);
+        written.push({file: `test/fixtures/${name}.${suffix}`, bytes: text.length});
+      }
+      console.log(`saved ${written.map((d) => `${d.file} (${(d.bytes / 1024).toFixed(1)} KB)`).join(", ")}`);
+      return {written};
+    }),
+  };
+}
+
+// Lets the Resolve button on the dev page mark a report dealt with.
+//
+// This is the one write in the repository that needs the service key, and the reason it lives
+// in the dev server rather than in the page is that the page cannot be trusted with the key.
+// `reports` grants anon select and insert and no update at all, deliberately — the anon key
+// ships inside the JavaScript at facet.bairui.dev, so an update grant would let anyone who
+// opens the site mark every report resolved and empty the queue of things to look at. The
+// service key goes round row-level security instead, and it stays on this side of the wire:
+// read from app/.env.local, never given a VITE_ prefix, so Vite cannot put it in a bundle.
+//
+// Only `resolved_at` is written, spelled out rather than taken from the body, so this endpoint
+// cannot be asked to rewrite a note or a set of outlines. It is triage and nothing else.
+function resolveReport() {
+  return {
+    name: "resolve-report",
+    configureServer: endpoint("/report/resolve", async ({id, resolved}, server) => {
+      // The whole env, not the VITE_ subset `import.meta.env` carries: that prefix is exactly
+      // what keeps the service key out of the browser, so it has to be read past it here.
+      const env = loadEnv(server.config.mode, server.config.envDir, "");
+      const url = env.VITE_SUPABASE_URL;
+      const key = env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!url) throw new Error("missing VITE_SUPABASE_URL in app/.env.local");
+      if (!key) throw new Error("resolving needs SUPABASE_SERVICE_ROLE_KEY in app/.env.local");
+      // An id from a page, about to be pasted into a URL. Checked rather than trusted, and
+      // against the shape of a uuid rather than merely escaped.
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? ""))
+        throw new Error(`not a report id: ${JSON.stringify(id)}`);
+      const at = resolved ? new Date().toISOString() : null;
+      const answer = await fetch(`${url}/rest/v1/reports?id=eq.${id}`, {
+        method: "PATCH",
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify({resolved_at: at}),
       });
-    },
+      if (!answer.ok) throw new Error(`${answer.status} ${await answer.text()}`);
+      // `return=representation` so a row that matched nothing is caught here rather than
+      // reported as a success the page then draws as resolved.
+      const [row] = await answer.json();
+      if (!row) throw new Error(`no report ${id}`);
+      console.log(`${resolved ? "resolved" : "reopened"} report ${id}`);
+      return {resolved: Boolean(row.resolved_at), resolvedAt: row.resolved_at};
+    }),
   };
 }
 
@@ -70,5 +136,5 @@ export default defineConfig({
   // Only VITE_-prefixed names reach the browser, which is the two the app already publishes in
   // its own bundle: the project URL and the anon key.
   envDir: resolve(import.meta.dirname, "app"),
-  plugins: [saveFixture()],
+  plugins: [saveFixture(), resolveReport()],
 });
