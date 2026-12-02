@@ -157,7 +157,23 @@
       container.innerHTML = `no case named ${select.value || "(none)"}`;
       return;
     }
-    const node = await current();
+    let node;
+    try {
+      node = await current();
+    } catch (error) {
+      // Said on the page, not only in the console. A case can fail for reasons that have
+      // nothing to do with the code being worked on — a model that would not download, an
+      // image that is half-written — and before this the page answered all of them by sitting
+      // on "Loading…" for ever while an unhandled rejection went to a console nobody had open.
+      //
+      // The menu is left alone on purpose, so the next case can still be chosen from here.
+      container.innerHTML = "";
+      const failed = document.createElement("pre");
+      failed.style.cssText = "color:#b00;white-space:pre-wrap;font:12px ui-monospace,monospace";
+      failed.textContent = `${select.value} failed\n\n${error?.stack ?? error}`;
+      container.append(failed);
+      return;
+    }
     container.innerHTML = "";
     container.append(node);
   }

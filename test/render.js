@@ -189,7 +189,11 @@ export function loadImage(src) {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
-    img.onerror = reject;
+    // `onerror` hands over an Event, which has no `message` and does not say which picture it
+    // is about. Thrown as-is it reaches the console as a bare "Uncaught (in promise) Event" —
+    // true, useless, and indistinguishable from any other failure on the page. The one fact
+    // worth having is the address that would not load, so carry it.
+    img.onerror = () => reject(new Error(`could not load image ${src}`));
     img.src = src;
   });
 }

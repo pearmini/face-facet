@@ -12,8 +12,8 @@ export async function facet(image, options = {}) {
   const {inset} = withDefaults(options);
   const width = image.naturalWidth ?? image.width;
   const height = image.naturalHeight ?? image.height;
-  const {landmarks, irisConnections} = await faceLandmarks(image);
-  if (!landmarks) {
+  const {faces, landmarks, irisConnections} = await faceLandmarks(image);
+  if (!faces.length) {
     return {
       width,
       height,
@@ -25,14 +25,33 @@ export async function facet(image, options = {}) {
       outlines: null,
       segmentation: [],
       landmarks: null,
+      faces: [],
       notes: [],
     };
   }
   const segmentation = await faceSegments(image);
-  const regions = faceRegions(landmarks, segmentation, irisConnections, {width, height});
+  // Every face, not just the first. The segmenter already covers them all — it labels the
+  // image, not a person — so before this the extra faces arrived with hair and a collar and
+  // no features at all.
+  const regions = faceRegions(faces, segmentation, irisConnections, {width, height});
   // The masks end here. Everything after this line is arithmetic on the outlines, so it can be
   // saved to a file and replayed to the same picture without the models or the photograph.
   const outlines = traceRegions(regions, {width, height, inset});
   const {shapes, contours, lobes, placements, triangles, notes} = faceShapes(outlines, options);
-  return {width, height, shapes, lobes, placements, triangles, contours, outlines, segmentation, landmarks, notes};
+  // `landmarks` stays the first face's, as it has always been. `faces` is the whole set, for a
+  // caller that wants to know how many people are in the picture.
+  return {
+    width,
+    height,
+    shapes,
+    lobes,
+    placements,
+    triangles,
+    contours,
+    outlines,
+    segmentation,
+    landmarks,
+    faces,
+    notes,
+  };
 }

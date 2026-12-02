@@ -59,19 +59,22 @@ const BRIDGE = 168;
 // Glasses arrive under one label and trace as one part, because the bridge joins the lenses,
 // so a shape fitted to the mask is a single ellipse lying across the whole face. Cutting the
 // mask first is what makes them a pair.
-function splitMask(mask, atX) {
-  const make = (keep) => {
-    const data = new Uint8Array(mask.data.length);
-    for (let y = 0; y < mask.height; y++) {
-      for (let x = 0; x < mask.width; x++) {
-        if (!keep(x)) continue;
-        const i = (y * mask.width + x) * (mask.channels ?? 1);
-        for (let c = 0; c < (mask.channels ?? 1); c++) data[i + c] = mask.data[i + c];
-      }
+// A copy of a mask with everything outside a span of columns erased.
+function maskWhere(mask, keep) {
+  const channels = mask.channels ?? 1;
+  const data = new Uint8Array(mask.data.length);
+  for (let y = 0; y < mask.height; y++) {
+    for (let x = 0; x < mask.width; x++) {
+      if (!keep(x)) continue;
+      const i = (y * mask.width + x) * channels;
+      for (let c = 0; c < channels; c++) data[i + c] = mask.data[i + c];
     }
-    return {width: mask.width, height: mask.height, data, channels: mask.channels ?? 1};
-  };
-  return [make((x) => x < atX), make((x) => x >= atX)];
+  }
+  return {width: mask.width, height: mask.height, data, channels};
+}
+
+function splitMask(mask, atX) {
+  return [maskWhere(mask, (x) => x < atX), maskWhere(mask, (x) => x >= atX)];
 }
 
 function extractMask(segmentation, label) {
@@ -79,8 +82,31 @@ function extractMask(segmentation, label) {
   return seg ? seg.mask : null;
 }
 
-export function faceRegions(landmarks, segmentation, irisConnections, {width, height}) {
+/**
+ * The regions of a picture: what the segmenter found, and the features of every face in it.
+ *
+ * The two halves come from different places and behave differently when there is more than one
+ * person. The segmenter labels the whole image at once, so hair, neck, cloth and ears already
+ * cover everybody — two heads of hair arrive as two parts of one `hair` region and are drawn
+ * as such. The features do not: eyes, nose and mouth are built from landmarks, and landmarks
+ * belong to one face.
+ *
+ * So the features are built per face and their names carry the face they belong to: the first
+ * face's nose is `nose`, the second's is `nose#2`. The suffix is only ever added from the
+ * second face on, which is what keeps a photograph of one person producing exactly the names
+ * it produced before any of this existed — every committed fixture included.
+ *
+ * `feature()` in shared/watercolor.js strips the suffix, so the second person's nose is painted
+ * the same colour as the first person's.
+ */
+export function faceRegions(faces, segmentation, irisConnections, {width, height}) {
   const regions = {};
+  // One face arrives as the landmarks themselves rather than a list, which is what every
+  // caller passed before there could be more than one.
+  // `faces?.length`, not `faces`: an empty array is truthy, so a plain `faces ?` turned the
+  // no-face case — the very one this guard is here for — into a list of one face with no
+  // landmarks in it, and the loop below then read `.x` off nothing.
+  const all = Array.isArray(faces?.[0]) ? faces : faces?.length ? [faces] : [];
 
   // Segmentation-based regions first, so the landmark features paint over them.
   if (segmentation) {
@@ -90,22 +116,10 @@ export function faceRegions(landmarks, segmentation, irisConnections, {width, he
     }
   }
 
-  // Irises
-  if (irisConnections) {
-    const {left: leftIrisConns, right: rightIrisConns} = irisConnections;
-    const [lcx, lcy] = landmarkPx(landmarks, IRIS_LEFT_CENTER, width, height);
-    const lr = irisRadius(landmarks, IRIS_LEFT_CENTER, leftIrisConns, width, height);
-    regions.leftIris = {type: "circle", cx: lcx, cy: lcy, radius: lr};
-
-    const [rcx, rcy] = landmarkPx(landmarks, IRIS_RIGHT_CENTER, width, height);
-    const rr = irisRadius(landmarks, IRIS_RIGHT_CENTER, rightIrisConns, width, height);
-    regions.rightIris = {type: "circle", cx: rcx, cy: rcy, radius: rr};
-  }
-
-  // Glasses before the nose and the mouth, so those are drawn over the frames rather than
-  // hidden behind them. Cut at the bridge so each lens gets its own shape, and hollow,
-  // because a filled lens puts out the eye behind it.
+  // The frames, before the noses and the mouths, so those are drawn over them rather than
+  // hidden behind them. Traced once for the whole picture; each face takes its own pair below.
   const glasses = segmentation && extractMask(segmentation, "eye_g");
+  let lenses = null;
   if (glasses) {
     // The temples are in the mask too, so a shape fitted to it reaches from the lens back to
     // the ear — in a turned head that came out as one long oval across the whole face. They
@@ -113,20 +127,100 @@ export function faceRegions(landmarks, segmentation, irisConnections, {width, he
     // in from every edge and then grown back, anything narrower than twice the radius does
     // not survive the first step to be grown back by the second.
     const arms = Math.max(2, Math.round(Math.min(glasses.width, glasses.height) / 100));
-    const lenses = grow(grow(glasses, -arms), arms);
-    const bridge = landmarks[BRIDGE] ?? landmarks[6];
-    const [left, right] = splitMask(lenses, (bridge?.x ?? 0.5) * lenses.width);
-    regions.leftGlass = {type: "ellipse", mask: left, hollow: true};
-    regions.rightGlass = {type: "ellipse", mask: right, hollow: true};
+    lenses = grow(grow(glasses, -arms), arms);
   }
 
-  // Nose
-  const nosePoints = NOSE_INDICES.map((i) => landmarkPx(landmarks, i, width, height));
-  regions.nose = {type: "triangle", points: nosePoints};
+  // Which face each column of the glasses mask belongs to, decided once for the picture.
+  //
+  // A span alone is not enough to decide it. The spans are padded, so two faces standing close
+  // together have overlapping ones, and `maskWhere` copies rather than consumes — so a column
+  // inside both spans used to be handed to both faces, and each split it at its own bridge
+  // into a spurious lens sitting over the other person's eye. In this repository's own two-face
+  // photograph the margin was 16px in a 900px image. A column therefore goes to the single
+  // nearest face, and to no one at all when it falls outside every span: a pair of glasses in
+  // the frame whose wearer the landmarker never found is not the lone detected face's.
+  const owner = lenses && columnOwners(all, lenses.width);
 
-  // Mouth
-  const mouthPoints = MOUTH_INDICES.map((i) => landmarkPx(landmarks, i, width, height));
-  regions.mouth = {type: "polygon", points: mouthPoints};
+  all.forEach((landmarks, i) => {
+    // `nose` for the first face, `nose#2` for the second. See the note above.
+    const named = (name) => (i === 0 ? name : `${name}#${i + 1}`);
+
+    if (irisConnections) {
+      const {left: leftIrisConns, right: rightIrisConns} = irisConnections;
+      const [lcx, lcy] = landmarkPx(landmarks, IRIS_LEFT_CENTER, width, height);
+      const lr = irisRadius(landmarks, IRIS_LEFT_CENTER, leftIrisConns, width, height);
+      regions[named("leftIris")] = {type: "circle", cx: lcx, cy: lcy, radius: lr};
+
+      const [rcx, rcy] = landmarkPx(landmarks, IRIS_RIGHT_CENTER, width, height);
+      const rr = irisRadius(landmarks, IRIS_RIGHT_CENTER, rightIrisConns, width, height);
+      regions[named("rightIris")] = {type: "circle", cx: rcx, cy: rcy, radius: rr};
+    }
+
+    if (lenses) {
+      // Everybody's glasses are in one mask, so a face takes only the part standing in front
+      // of it before cutting that at its own bridge. Without the narrowing, the second face's
+      // lenses are on the far side of the first face's bridge and both would be swept into
+      // one of its two shapes — a lens-shaped ellipse stretched across the whole photograph.
+      //
+      // Skipped outright for a lone face, so a portrait of one person is cut exactly where it
+      // was cut before: a span is an approximation, and there is nothing to separate.
+      const mine = maskWhere(lenses, (x) => owner(x) === i);
+      const bridge = landmarks[BRIDGE] ?? landmarks[6];
+      const [left, right] = splitMask(mine, (bridge?.x ?? 0.5) * mine.width);
+      regions[named("leftGlass")] = {type: "ellipse", mask: left, hollow: true};
+      regions[named("rightGlass")] = {type: "ellipse", mask: right, hollow: true};
+    }
+
+    const nosePoints = NOSE_INDICES.map((n) => landmarkPx(landmarks, n, width, height));
+    regions[named("nose")] = {type: "triangle", points: nosePoints};
+
+    const mouthPoints = MOUTH_INDICES.map((n) => landmarkPx(landmarks, n, width, height));
+    regions[named("mouth")] = {type: "polygon", points: mouthPoints};
+  });
 
   return regions;
+}
+
+// The columns a face occupies, with room either side. Landmarks stop at the skin, and a pair
+// of glasses is wider than the face wearing it.
+function columnSpan(landmarks, width) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const point of landmarks) {
+    if (point.x < min) min = point.x;
+    if (point.x > max) max = point.x;
+  }
+  const pad = (max - min) * 0.2;
+  return [(min - pad) * width, (max + pad) * width];
+}
+
+// The face each column belongs to, or -1 for a column that belongs to none of them.
+//
+// Nearest centre among the faces whose span covers the column, so the answer is one face and
+// never two. With a single face this is its span and nothing else, which is the point: the
+// landmarker has a confidence threshold and the segmenter does not, so a second person it
+// never found still has their frames in the mask, and they are not the first person's.
+function columnOwners(faces, width) {
+  const spans = faces.map((landmarks) => columnSpan(landmarks, width));
+  const centres = faces.map((landmarks) => centreX(landmarks) * width);
+  return (x) => {
+    let owner = -1;
+    let nearest = Infinity;
+    for (let i = 0; i < spans.length; i++) {
+      const [from, to] = spans[i];
+      if (x < from || x > to) continue;
+      const distance = Math.abs(x - centres[i]);
+      if (distance < nearest) {
+        nearest = distance;
+        owner = i;
+      }
+    }
+    return owner;
+  };
+}
+
+function centreX(landmarks) {
+  let sum = 0;
+  for (const point of landmarks) sum += point.x;
+  return sum / landmarks.length;
 }
