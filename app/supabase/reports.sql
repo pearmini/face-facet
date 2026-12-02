@@ -1,9 +1,15 @@
--- "Looks off?" — a write-only drop box for pictures that came out wrong.
+-- "Looks off?" — where a picture that came out wrong gets sent.
 --
--- Deliberately not the gallery. Publishing a portrait and reporting one are different asks, and
--- somebody who thinks the drawing is wrong is the last person whose drawing should go on a
--- public page. So there is an insert policy and NO select policy: nothing here is readable
--- through the anon key, including by whoever sent it. Read it from the Supabase dashboard.
+-- Read and written through the anon key, the same as `facets`. That key ships inside the
+-- JavaScript at facet.bairui.dev, so in practice these rows are public: anyone who opens the
+-- page holds the key that reads them.
+--
+-- This table was write-only at first — an insert policy and no select policy — on the view that
+-- reporting a drawing and publishing one are different asks. It was changed deliberately,
+-- because unreadable through the API meant unreadable by the tooling too, and reports nobody
+-- reads fix nothing. What follows from the change: `note` is free text somebody typed into a
+-- box, and it is now served to anyone who asks. Nothing beside it identifies its author — see
+-- the next paragraph — so what leaks is the sentence and not the person.
 --
 -- There is no browser_id, on purpose. It would let reports be joined to gallery entries and to
 -- one another, and all it buys is the ability to retract one. Nothing identifies a device here,
@@ -33,11 +39,17 @@ create index if not exists reports_created_idx on public.reports (created_at des
 
 alter table public.reports enable row level security;
 
+-- The same two policies `facets` carries, minus the delete: there is no browser_id here to
+-- match a deleter against, so a row, once sent, stays.
+drop policy if exists reports_select_public on public.reports;
+create policy reports_select_public on public.reports
+  for select to anon, authenticated using (true);
+
 drop policy if exists reports_insert_public on public.reports;
 create policy reports_insert_public on public.reports
   for insert to anon, authenticated with check (jsonb_array_length(pieces) >= 1);
 
-grant insert on public.reports to anon, authenticated;
+grant select, insert on public.reports to anon, authenticated;
 
 -- A brake, which this table had none of while `facets` refuses a browser after sixty inserts
 -- an hour. A row here may carry two megabytes of outlines and the policy accepts any insert
