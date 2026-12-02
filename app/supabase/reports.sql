@@ -88,6 +88,26 @@ grant select, insert on public.reports to anon, authenticated;
 -- whole arrangement: resolving is not done from a browser holding the anon key.
 revoke update on public.reports from anon, authenticated;
 
+-- And the rest of what `grant all` left behind. Supabase's default privileges hand a new table
+-- in `public` every privilege there is, so this list is not paranoia about things that were
+-- asked for — it is taking back things nobody asked for and nothing uses.
+--
+-- `truncate` is the one that matters. Row-level security does not gate it: no policy applies,
+-- so the missing policy that makes everything else here safe is not a backstop at all. It is
+-- unreachable today only because PostgREST exposes no way to run it — no arbitrary SQL, and no
+-- function that does. That is a property of the API in front of the table, not of the table,
+-- and it is the wrong thing to be relying on.
+--
+-- `trigger` and `references` are harmless by comparison and go for the same reason: a privilege
+-- held by the role every visitor's browser uses should be one somebody decided to give it.
+revoke truncate, trigger, references on public.reports from anon, authenticated;
+
+-- And the delete, which the policies above already withhold and this file already explains:
+-- there is no browser_id here to match a deleter against, so a row, once sent, stays. That was
+-- true of the policies and not of the privileges — `anon` could delete as far as Postgres was
+-- concerned, and only the absent policy said otherwise. Now both layers say it.
+revoke delete on public.reports from anon, authenticated;
+
 -- Instead, the dev page's button posts to its own vite dev server (see `resolveReport` in vite.config.js), which holds
 -- SUPABASE_SERVICE_ROLE_KEY on the Node side and writes the one column. That key goes round
 -- row-level security entirely, lives only in app/.env.local, and is never bundled. The button
