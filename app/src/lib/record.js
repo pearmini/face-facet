@@ -6,10 +6,14 @@ const RECORD_VERSION = 1;
 // What a portrait becomes when it is written down.
 //
 // Two halves, kept apart on purpose. `pieces` is what gets drawn — every list query asks for it,
-// and the gallery grid draws its cards straight from it, so there is no snapshot to take, no
-// image to upload, and nothing to go stale if the renderer changes. It is small and rounded. `outlines` is the whole truth, the input `faceShapes` replays to
-// reproduce the geometry exactly; it is forty times larger and is read only when one portrait is
-// opened. Postgres puts anything over a couple of kilobytes in out-of-line storage, compressed,
+// and the gallery grid draws its cards straight from it, so there is no snapshot to take and no
+// image to upload. It is small and rounded. `outlines` is the whole truth, the input
+// `faceShapes` replays to reproduce the geometry exactly; it is forty times larger and is read
+// only when one portrait is opened.
+//
+// Which makes `pieces` a cache, and it does go stale: change the geometry and a card keeps the
+// drawing it was saved with while /facet/:id replays the outlines and shows the new one.
+// `npm run rebake` rebuilds the stale ones from the outlines they already hold. Postgres puts anything over a couple of kilobytes in out-of-line storage, compressed,
 // and never decompresses a column nobody selected, so the big half costs the gallery nothing.
 //
 // The photograph is not here, in any form, at any size. That is the point rather than an

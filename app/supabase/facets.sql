@@ -11,8 +11,13 @@
 -- saves a storage bucket, a compression step, a two-phase upload and an orphan sweep.
 --
 -- No image is stored at all, of any kind: not the photograph, and not a picture of the result.
--- The gallery grid draws its cards from `pieces`, so there is nothing to upload, nothing to
--- delete alongside a row, and nothing to go stale when the renderer changes.
+-- The gallery grid draws its cards from `pieces`, so there is nothing to upload and nothing to
+-- delete alongside a row.
+--
+-- `pieces` is a cache of `outlines` and goes out of date when the geometry changes — the card
+-- keeps the old drawing while /facet/:id replays the outlines and shows the new one. That is
+-- what `npm run rebake` is for: it replays every row and rewrites the drawings that moved. It
+-- needs the service key, because there is deliberately no update policy below.
 
 create table if not exists public.facets (
   id             uuid primary key default gen_random_uuid(),
