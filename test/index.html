@@ -93,11 +93,14 @@
   // ever answer "nothing to save yet", which reads as a case that failed rather than one that
   // was never going to produce a fixture.
   function savable() {
-    const can = group.value === "test";
+    // By category, but a case can opt out: the three report cases sit among the portraits and
+    // have no photograph behind them, so there is nothing for Save to trace. Without this the
+    // button would offer to write a fixture and then overwrite one of these with itself.
+    const can = group.value === "test" && cases[select.value]?.savable !== false;
     save.disabled = !can;
     save.title = can
       ? "Write test/fixtures/<case>.outline.json and .expected.json"
-      : "Only the test cases produce a fixture";
+      : "Only a case traced from a photograph produces a fixture";
   }
 
   // Whatever the last save said, beside the button.

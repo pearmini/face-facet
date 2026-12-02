@@ -7,9 +7,10 @@ then made of them.
 produce. `<case>.expected.json` is what the pipeline drew from it: lobes, placements, shapes and
 pieces.
 
-**These are written by the Save button on the dev page and by nothing else.** Both models run in
-the browser and neither agrees with itself across machines — the segmenter's lobes "appear and
-vanish between one machine and the next" (`src/segments.js`) — so a fixture is only worth having
+**These are written by the Save button on the dev page, with the one exception below, and by
+nothing else.** Both models run in the browser and neither agrees with itself across machines —
+the segmenter's lobes "appear and vanish between one machine and the next"
+(`src/segments.js`) — so a fixture is only worth having
 if it records the outlines of the browser whose picture is being discussed. No Node script
 traces one; `script/shoot.js` only takes screenshots, into `shots/`, which is not checked in.
 
@@ -23,3 +24,22 @@ Then `npm test` replays the outlines and checks them, and `npm run report` print
 every case at once. Nothing below the tracing step touches a model or an image, so the replay
 gives the same picture anywhere — which is what makes a bug seen in one browser something
 another machine can measure.
+
+## The `report*` cases
+
+The exception. `reportSplitLens`, `reportSliverLens` and `reportMissingLens` came from the
+"Looks off?" table rather than from a photograph here: each is somebody's traced outlines, sent
+with a complaint, one of them reading in full "three circles". They are the three ways a pair of
+glasses came out wrong — hair cutting a lens in two, a sliver drawn as a third lens, and a lens
+lost altogether — and they are kept so those cannot come back silently.
+
+What is in them is geometry and nothing else. A report never carried a photograph, the camera
+frame was measured and discarded in the browser, and the landmarks are not sent either. The
+`regions` are the reporter's; `file` is null because there is no picture to point at, and
+`report` names the row they came from.
+
+Their outlines are a browser's, like every other fixture here. Their `expected` halves are not —
+they were computed by `npm run bless`, because there is no photograph to press Save on. So for
+these three, "reproduces what the browser drew" means "reproduces what this machine drew"; the
+checks that earn their keep are the other ones, and above all that a face in glasses draws two
+lenses.
