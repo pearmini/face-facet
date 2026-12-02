@@ -18,6 +18,22 @@ import {
 } from "../../shared/watercolor.js";
 import "./App.css";
 
+// SVG attribute names, as React wants them.
+//
+// `shapeNode` returns what SVG itself calls these — `stroke-width`, `stroke-linejoin` — which
+// is right for the two consumers that are not React: the sprite baker serializes them into an
+// SVG document, and the dev page hands them to `d3.attr`. Both would break on camelCase.
+//
+// React is the odd one out: it wants `strokeWidth`, and warns to the console for every single
+// piece of every single card otherwise — a gallery of twenty portraits produced a few hundred
+// lines of "Invalid DOM property". Converted here, at the one boundary that needs it, rather
+// than changing what `shapeNode` says an SVG attribute is called.
+function reactAttributes(attributes) {
+  return Object.fromEntries(
+    Object.entries(attributes).map(([key, value]) => [key.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), value]),
+  );
+}
+
 // A card, painted from the pieces that were stored.
 //
 // The same washes the portraits themselves are painted in, from the same module rather than a
@@ -70,7 +86,7 @@ function Card({card, id}) {
         // Each piece in its own group, because multiply applies between groups and not within.
         return (
           <g key={i} filter={`url(#${id}-paper)`} style={{mixBlendMode: "multiply"}}>
-            {createElement(name, {...attributes, filter: `url(#${id}-wash${i})`})}
+            {createElement(name, {...reactAttributes(attributes), filter: `url(#${id}-wash${i})`})}
           </g>
         );
       })}
