@@ -1,5 +1,5 @@
 <script type="module">
-  import * as cases from "./cases/index.js";
+  import {categories, categoryOf} from "./cases/index.js";
   import {fixtureFiles} from "./fixture.js";
 
   // The panels are laid out against the window width, so the page gives them all of it.
@@ -13,16 +13,40 @@
   tool.style.margin = "1em 0px";
   document.body.append(tool);
 
-  const select = document.createElement("select");
-  select.style.height = "20px";
-  select.onchange = update;
-  for (const key of Object.keys(cases)) {
+  // Two menus, category then case. The category is first because it decides what the second
+  // one contains: `test` runs the pipeline against a photograph, `looks off` draws the report
+  // flow from committed geometry.
+  const group = document.createElement("select");
+  group.style.height = "20px";
+  group.onchange = () => {
+    fill();
+    update();
+  };
+  for (const key of Object.keys(categories)) {
     const option = document.createElement("option");
     option.value = key;
     option.textContent = key;
-    select.append(option);
+    group.append(option);
   }
+  tool.append(group);
+
+  const select = document.createElement("select");
+  select.style.height = "20px";
+  select.onchange = update;
   tool.append(select);
+
+  const cases = () => categories[group.value];
+
+  // Rebuilt whenever the category changes, landing on that category's first case.
+  function fill() {
+    select.innerHTML = "";
+    for (const key of Object.keys(cases())) {
+      const option = document.createElement("option");
+      option.value = key;
+      option.textContent = key;
+      select.append(option);
+    }
+  }
 
   // Saves this case to test/fixtures, so the geometry can be replayed and tested off the page.
   //
@@ -30,10 +54,9 @@
   // position, so another one here would quietly move the target out from under it.
   const save = document.createElement("button");
   save.textContent = "Save";
-  save.title = "Write test/fixtures/<case>.outline.json and .expected.json";
   save.onclick = async () => {
     const name = select.value;
-    const current = cases[name];
+    const current = cases()[name];
     // `outlines` is null when the landmarker found no face, and a fixture without them has
     // nothing to replay — so that is checked rather than the result merely being present.
     if (!current.result?.outlines)
@@ -57,6 +80,17 @@
   };
   tool.append(save);
 
+  // Only the pipeline cases have anything to write. Offered elsewhere, the button could only
+  // ever answer "nothing to save yet", which reads as a case that failed rather than one that
+  // was never going to produce a fixture.
+  function savable() {
+    const can = group.value === "test";
+    save.disabled = !can;
+    save.title = can
+      ? "Write test/fixtures/<case>.outline.json and .expected.json"
+      : "Only the test cases produce a fixture";
+  }
+
   // Whatever the last save said, beside the button.
   const status = document.createElement("span");
   status.style.alignSelf = "center";
@@ -70,9 +104,15 @@
   const container = document.createElement("div");
   document.body.append(container);
 
-  // Init from URL, such as ?name=portrait.
+  // Init from URL, such as ?name=portraitMan. The category is looked up from the case rather
+  // than required in the address, so every link that worked before this menu existed — and
+  // script/shoot.js, which builds one — still opens the same case.
   const initialName = new URL(location).searchParams.get("name");
-  if (cases[initialName]) select.value = initialName;
+  const initialGroup = categoryOf(initialName);
+  if (initialGroup) group.value = initialGroup;
+  fill();
+  if (initialGroup) select.value = initialName;
+  savable();
   render();
 
   document.onkeydown = (event) => {
@@ -87,6 +127,7 @@
   };
 
   function update() {
+    savable();
     history.pushState(null, "", `?name=${select.value}`);
     render();
   }
@@ -94,7 +135,7 @@
   async function render() {
     say("");
     container.innerHTML = "Loading…";
-    const node = await cases[select.value]();
+    const node = await cases()[select.value]();
     container.innerHTML = "";
     container.append(node);
   }
