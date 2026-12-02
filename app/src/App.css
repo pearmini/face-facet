@@ -148,6 +148,53 @@
   margin-top: clamp(0.75rem, 3.5vh, 2rem);
 }
 
+/* A tooltip on the two buttons that do something with a camera or with a server, after the
+   same pattern bio-glyph uses. It is the only place the privacy claim appears now that the
+   home page tagline is one line, and it appears exactly where somebody is deciding — with
+   their pointer over the button, about to press it.
+   `focus-within` as well as `hover`, so it is reachable by keyboard and not only by mouse. */
+.hinted {
+  position: relative;
+  display: inline-flex;
+}
+
+.hinted__tip {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(17rem, 80vw);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(20, 20, 20, 0.1);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s ease;
+  z-index: 10;
+}
+
+.hinted:hover .hinted__tip,
+.hinted:focus-within .hinted__tip {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hinted__tip {
+    transition: none;
+  }
+}
+
 .linkish {
   background: none;
   border: 0;
@@ -268,6 +315,9 @@
 
 .notice {
   margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   max-width: 30rem;
   color: var(--ink);
   background: #f3ead6;
@@ -306,6 +356,21 @@
   margin: 0;
   font-size: 1.05rem;
   font-weight: 650;
+}
+
+.notice__close {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 0.1rem;
+  border-radius: 6px;
+}
+
+.notice__close:hover {
+  color: var(--ink);
 }
 
 .report__note {

@@ -252,13 +252,25 @@ export default function App() {
             </div>
             <p className="lede">Turn a portrait into shapes, reveal a personality.</p>
             <div className="actions">
-              <button type="button" className="btn btn--dark" onClick={startCamera}>
-                Start camera
-              </button>
-              <label className="btn">
-                Upload a portrait
-                <input type="file" accept="image/*" hidden onChange={(event) => takeFile(event.target.files?.[0])} />
-              </label>
+              <span className="hinted">
+                <button type="button" className="btn btn--dark" aria-describedby="camera-hint" onClick={startCamera}>
+                  Start camera
+                </button>
+                <span id="camera-hint" className="hinted__tip" role="tooltip">
+                  Your camera never leaves this browser. The photograph is not uploaded or stored.
+                </span>
+              </span>
+              <span className="hinted">
+                <label className="btn" aria-describedby="upload-hint">
+                  Upload a portrait
+                  <input type="file" accept="image/*" hidden onChange={(event) => takeFile(event.target.files?.[0])} />
+                </label>
+                {/* This one earns its place more than the others: the button says "Upload",
+                    which is a word that means sending a file somewhere, and here it does not. */}
+                <span id="upload-hint" className="hinted__tip" role="tooltip">
+                  Nothing is uploaded. The photo is read in this browser and never leaves it.
+                </span>
+              </span>
             </div>
           </div>
         )}
@@ -304,9 +316,20 @@ export default function App() {
                     Added — see it
                   </Link>
                 ) : (
-                  <button type="button" className="btn btn--dark" disabled={busy} onClick={share}>
-                    Add to archive
-                  </button>
+                  <span className="hinted">
+                    <button
+                      type="button"
+                      className="btn btn--dark"
+                      disabled={busy}
+                      aria-describedby="archive-hint"
+                      onClick={share}
+                    >
+                      Add to archive
+                    </button>
+                    <span id="archive-hint" className="hinted__tip" role="tooltip">
+                      Only the shapes are stored, never your photograph. You can remove it at any time.
+                    </span>
+                  </span>
                 ))
               }
             >
@@ -359,9 +382,16 @@ export default function App() {
         )}
 
         {notice && (
-          <p className="notice" role="alert">
-            {notice}
-          </p>
+          /* Dismissible, because nothing else was going to dismiss it. A notice only cleared
+             when the next thing happened to set one, so a thank-you for a report sat on the
+             screen until you left the page. Errors stay until they are read and closed, which
+             is right; the success ones just needed a way out. */
+          <div className="notice" role="alert">
+            <span>{notice}</span>
+            <button type="button" className="notice__close" onClick={() => setNotice(null)} aria-label="Dismiss">
+              ×
+            </button>
+          </div>
         )}
       </main>
     </div>
