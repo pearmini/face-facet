@@ -126,6 +126,14 @@ export function faceRegions(faces, segmentation, irisConnections, {width, height
     // are the one part of a pair of glasses that is thin, so an opening takes them off: eaten
     // in from every edge and then grown back, anything narrower than twice the radius does
     // not survive the first step to be grown back by the second.
+    //
+    // The radius comes from the picture rather than from the face, which is why a lens
+    // sometimes vanishes: on a frame the face nearly fills, a thin rim is eaten before it can
+    // be grown back. Left as it is on purpose. It cannot be measured against any report — a
+    // report sends outlines and no photograph, so the mask is gone — it would move the geometry
+    // of every picture, and face-relative is not obviously better anyway: for a tight portrait
+    // it is the larger of the two, and a larger opening erases more. src/lenses.js now gives a
+    // lost lens back from the other one, so this stopped being visible before it was decided.
     const arms = Math.max(2, Math.round(Math.min(glasses.width, glasses.height) / 100));
     lenses = grow(grow(glasses, -arms), arms);
   }

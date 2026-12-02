@@ -57,6 +57,9 @@ function fixtures() {
     });
 }
 
+// Which face a region belongs to: "" for the first, "#2" and on for the rest.
+const suffix = (name) => (name.match(/#\d+$/) ?? [""])[0];
+
 const area = (rings) =>
   rings.reduce((sum, ring) => sum + polygonArea(ring[0]) - ring.slice(1).reduce((h, r) => h + polygonArea(r), 0), 0);
 
@@ -199,6 +202,29 @@ for (const {name, outline, expected, unreadable} of cases) {
         }
       }
       assert.deepEqual(worst, [], `shapes overlap:\n  ${worst.join("\n  ")}`);
+    });
+
+    // 3b. A face wearing glasses wears two lenses.
+    //
+    // Asserted rather than reported, because there is no number of lenses other than two that a
+    // pair of glasses can have — this is a fact about the world, not a tuning choice. It has
+    // been broken in both directions: hair cutting a lens in two bought a third circle, and a
+    // turned head lost one altogether. Three of the fixtures below are the reports those came
+    // from, replayed.
+    //
+    // Faces are counted from the irises, which carry `#2` from the second face onward.
+    await t.test("gives a face in glasses two lenses", () => {
+      const faces = new Set(
+        outline.regions.filter((region) => region.type === "circle").map((region) => suffix(region.name)),
+      );
+      const lenses = replayed.triangles.filter((shape) => shape.thickness);
+      const byFace = new Map([...faces].map((face) => [face, 0]));
+      for (const lens of lenses) byFace.set(suffix(lens.region), (byFace.get(suffix(lens.region)) ?? 0) + 1);
+      for (const [face, count] of byFace) {
+        // Nobody is made to wear glasses: a face with none stays at zero.
+        if (count === 0) continue;
+        assert.equal(count, 2, `${name}: face ${face || "1"} draws ${count} lenses`);
+      }
     });
 
     // 4. A piece stays inside the shape it came from.
