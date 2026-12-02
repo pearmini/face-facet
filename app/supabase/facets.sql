@@ -10,7 +10,9 @@
 -- column that was not selected — so keeping the big half in the row costs the grid nothing, and
 -- saves a storage bucket, a compression step, a two-phase upload and an orphan sweep.
 --
--- No photograph is stored, at any size. The only image is a thumbnail of the finished drawing.
+-- No image is stored at all, of any kind: not the photograph, and not a picture of the result.
+-- The archive grid draws its cards from `pieces`, so there is nothing to upload, nothing to
+-- delete alongside a row, and nothing to go stale when the renderer changes.
 
 create table if not exists public.facets (
   id             uuid primary key default gen_random_uuid(),
@@ -23,7 +25,6 @@ create table if not exists public.facets (
   pieces         jsonb not null,
   palette_domain jsonb,
   outlines       jsonb not null,
-  thumb_path     text,
   browser_id     text not null check (char_length(browser_id) >= 8),
   created_at     timestamptz not null default now(),
 

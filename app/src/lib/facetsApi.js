@@ -1,20 +1,13 @@
 import {getBrowserId} from "./browserId.js";
 import {getSupabase} from "./supabase.js";
 
-const BUCKET = "facets";
-
 // The columns a grid needs, and deliberately not `outlines`.
 //
 // bio-glyph's archive fetched every row with no paging and rendered all 428 cards at once, which
 // it got away with because a portrait there was one small path. Here the replay input is 90KB a
-// portrait, so asking for it by habit would pull tens of megabytes to draw thumbnails. Naming
+// portrait, so asking for it by habit would pull tens of megabytes to draw a grid. Naming
 // the columns is what keeps that honest; `select("*")` would undo the whole storage design.
-const CARD = "id, width, height, pieces, palette_domain, thumb_path, browser_id, created_at";
-
-function thumbUrl(path) {
-  if (!path) return null;
-  return getSupabase().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-}
+const CARD = "id, width, height, pieces, palette_domain, browser_id, created_at";
 
 function toCard(row) {
   return {
@@ -23,7 +16,6 @@ function toCard(row) {
     height: row.height,
     pieces: row.pieces,
     paletteDomain: row.palette_domain,
-    thumb: thumbUrl(row.thumb_path),
     mine: row.browser_id === getBrowserId(),
     createdAt: row.created_at,
   };
@@ -84,13 +76,14 @@ export async function getFacet(id) {
 }
 
 /**
- * Adds a portrait, and its thumbnail.
+ * Adds a portrait: one row, and nothing else anywhere.
  *
- * The row goes in first and the thumbnail follows. That order matters: a row with no thumbnail
- * still draws, because the grid falls back to flat polygons from `pieces`. The other way round
- * leaves an image in storage belonging to nothing, which nothing will ever come back for.
+ * There is no snapshot. The grid draws its cards from `pieces`, so storing an image as well
+ * would mean a second thing to upload, a second thing to delete, a second thing to leave
+ * orphaned when half of it fails — and a picture that goes stale the moment the renderer
+ * changes, while the geometry never does.
  */
-export async function addFacet(record, thumbnail) {
+export async function addFacet(record) {
   const supabase = getSupabase();
   if (!supabase) throw new Error("the archive is not configured");
 
@@ -111,24 +104,13 @@ export async function addFacet(record, thumbnail) {
     .select("id, created_at")
     .single();
   if (error) throw error;
-
-  if (thumbnail) {
-    const path = `thumbs/${data.id}.webp`;
-    const upload = await supabase.storage
-      .from(BUCKET)
-      .upload(path, thumbnail, {contentType: "image/webp", upsert: true});
-    if (!upload.error) await supabase.from("facets").update({thumb_path: path}).eq("id", data.id);
-  }
   return data.id;
 }
 
-/** Removes a portrait, and then its thumbnail. */
-export async function deleteFacet(id, thumbPath) {
+/** Removes a portrait. One row, with nothing left over to clean up after it. */
+export async function deleteFacet(id) {
   const supabase = getSupabase();
   if (!supabase) return;
   const {error} = await supabase.from("facets").delete().eq("id", id);
   if (error) throw error;
-  // Best effort. A thumbnail left behind is a few kilobytes nobody sees; a row left behind
-  // because the image failed to delete would be a portrait somebody asked to remove.
-  if (thumbPath) await supabase.storage.from(BUCKET).remove([thumbPath]);
 }

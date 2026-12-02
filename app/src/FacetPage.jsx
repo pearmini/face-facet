@@ -1,7 +1,8 @@
 import {useEffect, useState} from "react";
 import {Link, useParams} from "react-router-dom";
 import {faceShapes} from "face-facet";
-import Reveal from "./Reveal.jsx";
+import PortraitView from "./PortraitView.jsx";
+import examples from "./examples.json";
 import {getFacet} from "./lib/facetsApi.js";
 import "./App.css";
 
@@ -15,11 +16,18 @@ export default function FacetPage() {
   const {id} = useParams();
   const [facet, setFacet] = useState(null);
   const [error, setError] = useState(null);
-  const [replayKey, setReplayKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // An example ships as pieces and nothing else — there is no photograph behind it and no
+      // outlines to replay, which is the whole reason it can be bundled. A saved portrait does
+      // carry its outlines, so that one is replayed properly.
+      const example = examples.find((e) => e.name === id);
+      if (example) {
+        setFacet({...example, triangles: example.pieces});
+        return;
+      }
       try {
         const row = await getFacet(id);
         if (cancelled) return;
@@ -53,26 +61,18 @@ export default function FacetPage() {
           {error && <p className="notice">{error}</p>}
           {!facet && !error && <p className="hint">Loading…</p>}
           {facet && (
-            <>
-              <div className="viewport viewport--art">
-                <Reveal
-                  triangles={facet.triangles}
-                  width={facet.width}
-                  height={facet.height}
-                  paletteDomain={facet.paletteDomain}
-                  replayKey={replayKey}
-                  onError={(e) => setError(e.message)}
-                />
-              </div>
-              <div className="actions">
-                <button type="button" className="btn" onClick={() => setReplayKey((k) => k + 1)}>
-                  Replay
-                </button>
-                <Link className="btn btn--dark" to="/">
-                  Make your own
-                </Link>
-              </div>
-            </>
+            <PortraitView
+              triangles={facet.triangles}
+              width={facet.width}
+              height={facet.height}
+              paletteDomain={facet.paletteDomain}
+              name={facet.name ?? "face-facet"}
+              onError={(e) => setError(e.message)}
+            >
+              <Link className="btn btn--dark" to="/">
+                Make your own
+              </Link>
+            </PortraitView>
           )}
         </div>
       </main>

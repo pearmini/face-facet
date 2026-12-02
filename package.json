@@ -30,6 +30,7 @@
     "test": "node --test --test-reporter spec \"test/*.test.js\"",
     "sprites": "node script/sprite-check.js",
     "report": "node script/report.js",
+    "examples": "node script/make-examples.js",
     "bless": "node script/bless.js",
     "shoot": "node script/shoot.js",
     "prepublishOnly": "rm -rf dist && rollup -c"

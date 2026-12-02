@@ -75,11 +75,19 @@ Two things that look like details and are not:
 The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
 the washes here and the washes there cannot drift apart.
 
-## Setting up the archive
+## The archive page
+
+It always works. The ten fixtures ship with the app as `examples.json` — 16KB of geometry, baked
+by `npm run examples` — so the page has faces in it before anyone has added one, and with no
+backend at all. Portraits people add appear in a second section below them.
+
+Add to archive and Looks off? are the parts that need Supabase, and they are hidden rather than
+shown-and-broken when it is not configured. To turn them on:
 
 1. Run `supabase/facets.sql` and `supabase/reports.sql` in the Supabase SQL editor.
-2. Make a public storage bucket called `facets` (thumbnails only).
-3. Put the URL and anon key in `.env.local`, and in the Vercel project.
+2. Put the URL and anon key in `.env.local`, and in the Vercel project.
+
+No storage bucket: there are no files, only rows.
 
 Deploy is Vercel with the project root set to `app`. `vercel.json` is one SPA rewrite.
 

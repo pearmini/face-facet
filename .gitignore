@@ -4,3 +4,9 @@ dist
 .DS_Store
 
 shots
+
+# Local env files. This repo had no rule for them, and the app is about to have an
+# app/.env.local holding the Supabase keys — without this line git would take it.
+*.local
+.env
+.vercel

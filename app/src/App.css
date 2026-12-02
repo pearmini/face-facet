@@ -32,11 +32,24 @@
   text-decoration: none;
 }
 
+/* A pill, not a quiet grey word. The archive is the second half of the app and it was sitting
+   in the corner looking like a caption — at the same weight as the wordmark and in the same
+   shape as the buttons, it reads as somewhere to go. */
 .bar__link {
   margin-left: auto;
-  color: var(--muted);
+  color: var(--ink);
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 1rem;
+  font-weight: 550;
+  padding: 0.35rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  line-height: 1.2;
+  transition: background-color 0.15s ease;
+}
+
+.bar__link:hover {
+  background: rgba(20, 20, 20, 0.06);
 }
 
 .stage {
@@ -120,8 +133,9 @@
 }
 
 /* The finished picture wants room before the controls under it, more than the working screens
-   need between their parts. */
-.stage--result .actions {
+   need between their parts. On the class PortraitView owns, so the screen after a photograph
+   and an archived portrait's own page cannot drift apart. */
+.actions--portrait {
   margin-top: clamp(0.75rem, 3.5vh, 2rem);
 }
 
@@ -274,17 +288,23 @@
   color: var(--ink);
 }
 
+/* The page you are already on, named but not offered as a link. */
 .grid {
   list-style: none;
-  margin: 1rem 0 0;
+  margin: 1.25rem 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 10px;
 }
 
+/* Ten cards of washes run at sixty frames; a few hundred would not, and the archive is meant
+   to grow. `content-visibility` lets the browser skip rendering a card that is off screen
+   entirely, and the intrinsic size keeps the scrollbar honest while it does. */
 .card {
   position: relative;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
 }
 
 .card__link {
@@ -295,12 +315,14 @@
   border: 1px solid var(--line);
 }
 
+/* Square, so the grid lines up however tall or wide the faces are. An inline SVG letterboxes
+   its viewBox inside the box on its own — `preserveAspectRatio` defaults to doing exactly
+   that — so nothing is cropped or stretched to achieve it. */
 .card__art {
   width: 100%;
-  height: auto;
+  aspect-ratio: 1;
   display: block;
-  aspect-ratio: 1 / 1;
-  object-fit: contain;
+  background: var(--paper);
 }
 
 .card__remove {

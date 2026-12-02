@@ -1,12 +1,12 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import {facet, warmUp} from "face-facet";
+import PortraitView from "./PortraitView.jsx";
 import Reveal from "./Reveal.jsx";
 import Spinner from "./Spinner.jsx";
 import demo from "./demo.json";
 import {VIDEO_CONSTRAINTS, captureFromFile, captureFromVideo, describeCameraError} from "./capture.js";
-import {cropPortrait} from "./revealAnimation.js";
-import {toRecord, toThumbnail, validateRecord} from "./lib/record.js";
+import {toRecord, validateRecord} from "./lib/record.js";
 import {addFacet} from "./lib/facetsApi.js";
 import {NOTE_LIMIT, addReport} from "./lib/reportsApi.js";
 import {isArchiveConfigured} from "./lib/supabase.js";
@@ -20,8 +20,6 @@ export default function App() {
   const [phase, setPhase] = useState(/** @type {Phase} */ ("idle"));
   const [notice, setNotice] = useState(null);
   const [result, setResult] = useState(null);
-  const [download, setDownload] = useState(null);
-  const [replayKey, setReplayKey] = useState(0);
   const [saved, setSaved] = useState(null);
   const [reporting, setReporting] = useState(false);
   const [note, setNote] = useState("");
@@ -29,7 +27,6 @@ export default function App() {
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
-  const settledCanvas = useRef(null);
   // Bumped whenever the user leaves, so a pipeline still running cannot commit its result into
   // a screen that has moved on. Checked after every await. Straight from bio-glyph, where it
   // was the fix for exactly this.
@@ -50,7 +47,6 @@ export default function App() {
     setSaved(null);
     setNote("");
     setReporting(false);
-    settledCanvas.current = null;
   }, []);
 
   const goHome = useCallback(() => {
@@ -185,17 +181,6 @@ export default function App() {
   }, [takeFile]);
 
   // The canvas is the window, so what it holds is a small picture in a great deal of paper.
-  // Anything that leaves — the download, the archive thumbnail — wants the picture cut out of it.
-  const onSettled = useCallback(({canvas, layout, dpr}) => {
-    const portrait = cropPortrait(canvas, layout, dpr);
-    settledCanvas.current = portrait;
-    setDownload((old) => {
-      if (old) URL.revokeObjectURL(old);
-      return null;
-    });
-    portrait.toBlob((blob) => blob && setDownload(URL.createObjectURL(blob)), "image/png");
-  }, []);
-
   const share = useCallback(async () => {
     if (!result) return;
     setBusy(true);
@@ -203,8 +188,7 @@ export default function App() {
       const record = toRecord(result);
       const bad = validateRecord(record);
       if (bad) throw new Error(bad);
-      const thumb = settledCanvas.current ? await toThumbnail(settledCanvas.current) : null;
-      const id = await addFacet(record, thumb);
+      const id = await addFacet(record);
       setSaved(id);
     } catch (error) {
       setNotice(`Could not add it: ${error.message}`);
@@ -233,11 +217,9 @@ export default function App() {
         <button type="button" className="wordmark" onClick={goHome}>
           Face Facet
         </button>
-        {archive && (
-          <Link className="bar__link" to="/archive">
-            Archive
-          </Link>
-        )}
+        <Link className="bar__link" to="/archive">
+          Archive
+        </Link>
       </header>
 
       <main className={`stage stage--${phase}`}>
@@ -299,34 +281,13 @@ export default function App() {
 
         {phase === "result" && result && (
           <div className="panel">
-            <div className="viewport viewport--art">
-              <Reveal
-                triangles={result.triangles}
-                width={result.width}
-                height={result.height}
-                replayKey={replayKey}
-                onSettled={onSettled}
-                onError={(error) => setNotice(error.message)}
-              />
-            </div>
-            <div className="actions">
-              <button type="button" className="btn" onClick={() => setReplayKey((k) => k + 1)}>
-                Replay
-              </button>
-              {/* Always here, waiting rather than arriving. The file is only ready once the last
-                  piece lands, so rendering it conditionally made the row grow from two buttons
-                  to three at exactly that moment — the buttons jumped sideways just as the
-                  picture finished, which read as a flicker. */}
-              <a
-                className="btn"
-                href={download ?? undefined}
-                download="face-facet.png"
-                aria-disabled={download ? undefined : "true"}
-                tabIndex={download ? undefined : -1}
-              >
-                Download
-              </a>
-              {archive &&
+            <PortraitView
+              triangles={result.triangles}
+              width={result.width}
+              height={result.height}
+              onError={(error) => setNotice(error.message)}
+              lead={
+                archive &&
                 (saved ? (
                   <Link className="btn btn--dark" to={`/facet/${saved}`}>
                     Added — see it
@@ -335,11 +296,13 @@ export default function App() {
                   <button type="button" className="btn btn--dark" disabled={busy} onClick={share}>
                     Add to archive
                   </button>
-                ))}
+                ))
+              }
+            >
               <button type="button" className="btn" onClick={goHome}>
                 Back
               </button>
-            </div>
+            </PortraitView>
 
             {archive && !reporting && (
               <button type="button" className="linkish" onClick={() => setReporting(true)}>

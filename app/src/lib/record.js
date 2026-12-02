@@ -6,7 +6,8 @@ export const RECORD_VERSION = 1;
 // What a portrait becomes when it is written down.
 //
 // Two halves, kept apart on purpose. `pieces` is what gets drawn — every list query asks for it,
-// so it is small and rounded. `outlines` is the whole truth, the input `faceShapes` replays to
+// and the archive grid draws its cards straight from it, so there is no snapshot to take, no
+// image to upload, and nothing to go stale if the renderer changes. It is small and rounded. `outlines` is the whole truth, the input `faceShapes` replays to
 // reproduce the geometry exactly; it is forty times larger and is read only when one portrait is
 // opened. Postgres puts anything over a couple of kilobytes in out-of-line storage, compressed,
 // and never decompresses a column nobody selected, so the big half costs the archive nothing.
@@ -60,19 +61,6 @@ export function toRecord({width, height, inset = 0, options = {}, triangles, out
     palette_domain: domainOf(triangles),
     outlines,
   };
-}
-
-/** A 256px WebP of the finished picture, for the archive grid. ~8-15KB. */
-export function toThumbnail(canvas, size = 256) {
-  const scale = size / Math.max(canvas.width, canvas.height);
-  const thumb = document.createElement("canvas");
-  thumb.width = Math.max(1, Math.round(canvas.width * scale));
-  thumb.height = Math.max(1, Math.round(canvas.height * scale));
-  const context = thumb.getContext("2d");
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = "high";
-  context.drawImage(canvas, 0, 0, thumb.width, thumb.height);
-  return new Promise((resolve) => thumb.toBlob(resolve, "image/webp", 0.8));
 }
 
 // Checked before sending, so a bad record is refused with something readable rather than by a

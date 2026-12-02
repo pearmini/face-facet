@@ -1,33 +1,70 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
+import examples from "./examples.json";
 import {deleteFacet, listFacets} from "./lib/facetsApi.js";
 import {isArchiveConfigured} from "./lib/supabase.js";
-import {colorOf, makePalette} from "../../shared/watercolor.js";
+import {
+  FILTER_REGION,
+  colorOf,
+  makePalette,
+  paperFilterMarkup,
+  reachOf,
+  washFilterMarkup,
+} from "../../shared/watercolor.js";
 import "./App.css";
 
-// A card, drawn from the stored pieces.
+// A card, painted from the pieces that were stored.
 //
-// Flat polygons, not washes: the watercolour look is two SVG filters a shape, and two dozen
-// cards of that at once is a slideshow. The thumbnail is the real answer and this is what shows
-// while it loads, or if it was never written.
-function Flat({card}) {
+// The same washes the portraits themselves are painted in, from the same module rather than a
+// copy of it — a grid of flat polygons was a different picture from the one behind it, which
+// made the archive look like a plan of the work instead of the work.
+//
+// Drawing from `pieces` rather than from a saved image means there is no snapshot to take,
+// nothing to upload, and nothing to go stale if the renderer changes.
+const GRAIN = 0.08;
+const WOBBLE = 18;
+const STROKE = 3.5;
+
+function Card({card, id}) {
   const palette = makePalette(card.paletteDomain ?? undefined);
   return (
-    <svg viewBox={`0 0 ${card.width} ${card.height}`} className="card__art" aria-hidden="true">
-      <rect width={card.width} height={card.height} fill="#fbf8f1" />
+    <svg
+      viewBox={`0 0 ${card.width} ${card.height}`}
+      /* `slice` is SVG's `object-fit: cover`: fill the square and crop the overflow, rather
+         than the default `meet`, which letterboxes and leaves bands of paper. Anchored to the
+         TOP rather than the middle, because a face sits in the upper part of a portrait — a
+         centred crop takes the hat and the crown of the head, while a top-anchored one takes
+         the shoulders, which cost nothing. */
+      preserveAspectRatio="xMidYMin slice"
+      className="card__art"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id={`${id}-paper`} {...FILTER_REGION} dangerouslySetInnerHTML={{__html: paperFilterMarkup(GRAIN)}} />
+        {card.pieces.map((piece, i) => (
+          <filter
+            key={i}
+            id={`${id}-wash${i}`}
+            {...FILTER_REGION}
+            dangerouslySetInnerHTML={{__html: washFilterMarkup(i, reachOf(piece, WOBBLE))}}
+          />
+        ))}
+      </defs>
       {card.pieces.map((piece, i) => {
         const fill = colorOf(piece, palette);
         const band = piece.thickness;
         const paint = {
           fill: band ? "none" : fill,
-          stroke: band ? fill : "none",
-          strokeWidth: band ?? 0,
+          stroke: fill,
+          strokeWidth: band ?? STROKE,
+          strokeLinejoin: "round",
+          filter: `url(#${id}-wash${i})`,
         };
-        if (piece.type === "circle") return <circle key={i} cx={piece.cx} cy={piece.cy} r={piece.radius} {...paint} />;
-        if (piece.type === "ellipse") {
-          return (
+        const node =
+          piece.type === "circle" ? (
+            <circle cx={piece.cx} cy={piece.cy} r={piece.radius} {...paint} />
+          ) : piece.type === "ellipse" ? (
             <ellipse
-              key={i}
               cx={piece.cx}
               cy={piece.cy}
               rx={piece.rx}
@@ -35,48 +72,28 @@ function Flat({card}) {
               transform={`rotate(${(piece.rotate * 180) / Math.PI} ${piece.cx} ${piece.cy})`}
               {...paint}
             />
+          ) : (
+            <polygon points={piece.points.map((p) => p.join(",")).join(" ")} {...paint} />
           );
-        }
-        return <polygon key={i} points={piece.points.map((p) => p.join(",")).join(" ")} {...paint} />;
+        // Each piece in its own group, because multiply applies between groups and not within.
+        return (
+          <g key={i} filter={`url(#${id}-paper)`} style={{mixBlendMode: "multiply"}}>
+            {node}
+          </g>
+        );
       })}
     </svg>
   );
 }
 
-function Card({card, onRemoved}) {
-  const [gone, setGone] = useState(false);
-  const [failed, setFailed] = useState(false);
-  if (gone) return null;
-
-  const remove = async () => {
-    if (!window.confirm("Remove this portrait from the archive?")) return;
-    try {
-      await deleteFacet(card.id, card.thumb ? `thumbs/${card.id}.webp` : null);
-      setGone(true);
-      onRemoved?.(card.id);
-    } catch (error) {
-      window.alert(`Could not remove it: ${error.message}`);
-    }
-  };
-
+function Cell({card, id, to, onRemove}) {
   return (
     <li className="card">
-      <Link to={`/facet/${card.id}`} className="card__link">
-        {card.thumb && !failed ? (
-          <img
-            className="card__art"
-            src={card.thumb}
-            alt="A face drawn as geometric washes"
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <Flat card={card} />
-        )}
+      <Link to={to} className="card__link" aria-label="Open this portrait">
+        <Card card={card} id={id} />
       </Link>
-      {card.mine && (
-        <button type="button" className="card__remove" onClick={remove} aria-label="Remove this portrait">
+      {onRemove && (
+        <button type="button" className="card__remove" onClick={onRemove} aria-label="Remove this portrait">
           ×
         </button>
       )}
@@ -87,7 +104,7 @@ function Card({card, onRemoved}) {
 export default function ArchivePage() {
   const [cards, setCards] = useState([]);
   const [cursor, setCursor] = useState(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(!isArchiveConfigured());
   const [error, setError] = useState(null);
   const loading = useRef(false);
   const sentinel = useRef(null);
@@ -113,8 +130,7 @@ export default function ArchivePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A page at a time as the bottom comes into view, rather than every row at once — which is
-  // what bio-glyph did, and it meant the whole archive arrived before the first card drew.
+  // A page at a time as the bottom comes into view, rather than every row at once.
   useEffect(() => {
     const node = sentinel.current;
     if (!node || done) return undefined;
@@ -123,20 +139,15 @@ export default function ArchivePage() {
     return () => observer.disconnect();
   }, [more, done]);
 
-  if (!isArchiveConfigured()) {
-    return (
-      <div className="app">
-        <header className="bar">
-          <Link className="wordmark" to="/">
-            Face Facet
-          </Link>
-        </header>
-        <main className="stage">
-          <p className="lede">The archive is not set up in this copy.</p>
-        </main>
-      </div>
-    );
-  }
+  const remove = async (card) => {
+    if (!window.confirm("Remove this portrait from the archive?")) return;
+    try {
+      await deleteFacet(card.id);
+      setCards((c) => c.filter((x) => x.id !== card.id));
+    } catch (e) {
+      window.alert(`Could not remove it: ${e.message}`);
+    }
+  };
 
   return (
     <div className="app app--scroll">
@@ -144,21 +155,31 @@ export default function ArchivePage() {
         <Link className="wordmark" to="/">
           Face Facet
         </Link>
-        <span className="bar__link">Archive</span>
+        <Link className="bar__link" to="/">
+          Back
+        </Link>
       </header>
       <main className="sheet">
-        <p className="lede">
-          Portraits people chose to keep. Only the shapes are stored — never the photograph. Yours are marked, and you
-          can remove them.
-        </p>
         {error && <p className="notice">{error}</p>}
+
+        {/* One grid. Portraits people added come first, then the ten that ship with the app so
+            the page is never an empty room — and so it works with no backend at all, which is
+            how it runs until a Supabase project is set up. */}
         <ul className="grid">
           {cards.map((card) => (
-            <Card key={card.id} card={card} onRemoved={(id) => setCards((c) => c.filter((x) => x.id !== id))} />
+            <Cell
+              key={card.id}
+              id={card.id}
+              card={card}
+              to={`/facet/${card.id}`}
+              onRemove={card.mine ? () => remove(card) : undefined}
+            />
+          ))}
+          {examples.map((example) => (
+            <Cell key={example.name} id={example.name} card={example} to={`/facet/${example.name}`} />
           ))}
         </ul>
-        {!cards.length && done && !error && <p className="hint">Nothing here yet. Be the first.</p>}
-        <div ref={sentinel} className="sentinel" />
+        {isArchiveConfigured() && <div ref={sentinel} className="sentinel" />}
       </main>
     </div>
   );
