@@ -151,7 +151,7 @@ export default function AboutPage() {
           <p className="about__lead">
             A portrait becomes flat shapes procedurally — no language model anywhere in it. Two
             small vision models find the face and label its parts, and everything after that is
-            arithmetic. Here is the whole of it, on one picture, in six steps.
+            arithmetic.
           </p>
           <ol className="steps">
             {STEPS.map((step, i) => (
