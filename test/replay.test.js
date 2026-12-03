@@ -18,7 +18,7 @@ import test from "node:test";
 import {fileURLToPath} from "node:url";
 import polygonClipping from "polygon-clipping";
 import {randomLcg} from "d3-random";
-import {carve} from "../src/carve.js";
+import {carve, trimNeedles} from "../src/carve.js";
 import {openEdges} from "../src/triangulate.js";
 import {compactness, polygonArea} from "../src/polygon.js";
 import {facePieces, withDefaults} from "../src/shapes.js";
@@ -311,7 +311,11 @@ for (const {name, outline, expected, unreadable} of cases) {
             smallest: options.sliver * outline.width * outline.height,
             gap: slice,
           }) ?? [];
-        for (const piece of pieces) {
+        for (const raw of pieces) {
+          // The same two steps shapes.js takes between carving and drawing, in the same order:
+          // the needles come off and then the gap opens. This block exists to prove the re-run
+          // has not drifted from the pipeline, so it has to follow the pipeline exactly.
+          const piece = trimNeedles(raw);
           const opened = openEdges(piece.points, piece.cuts, slice);
           // If this does not line up, the re-run has drifted from the pipeline and every
           // measurement below it is meaningless, so it is checked rather than assumed.

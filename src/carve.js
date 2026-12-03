@@ -632,6 +632,76 @@ function absorb(pieces, smallest, gap, {random, trapezoids}) {
   return out;
 }
 
+// The sharpest a corner may be before the piece is growing a needle out of it.
+//
+// Eight degrees, which sounds generous and is not: of 170 pieces measured across sixteen
+// portraits only six have a corner under it, and the piece that prompted this had one of 1.4
+// while the next worst in the whole set was 4.6. A needle is an outlier, not a tail.
+const MIN_CORNER = (8 * Math.PI) / 180;
+
+// The angle a corner turns through, at `b`, between its neighbours.
+function corner(a, b, c) {
+  const u = [a[0] - b[0], a[1] - b[1]];
+  const v = [c[0] - b[0], c[1] - b[1]];
+  return Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
+}
+
+/**
+ * Takes the needles off a piece: a corner so sharp that what sits beyond it is a splinter.
+ *
+ * A piece can pass every test here and still be wrong to look at. One reported cloth measured
+ * 7% of the picture with a fatness of 0.186 — above the floor — and a bounding box no worse than
+ * three to one, and it was drawn as a fat triangle with a hair-thin band running the full width
+ * of the image off one side of it. Nothing caught it because nothing was looking at it in the
+ * right place: area, fatness and aspect all describe the piece as a whole, and the fault was one
+ * corner of it turning 1.4 degrees.
+ *
+ * So the needle comes off rather than the piece. That distinction is the whole of it: the piece
+ * is 7% of the drawing and refusing it would leave a hole far worse than the splinter, which is
+ * the mistake `absorb` had to be stopped from making a commit ago. Taking the corner away costs
+ * 8% of this piece and lifts its fatness from 0.186 to 0.584.
+ *
+ * What replaces the two edges is the longer of them, flag and all. A needle is a thin triangle
+ * standing on those two, and when it goes the long side is what the piece is actually bounded
+ * by — on the reported piece a silhouette edge of 679px against a chord of 360px, so the result
+ * is silhouette and no gap opens along it. Taking the chord's flag instead would pull the
+ * piece back from an outline it is supposed to sit on.
+ *
+ * Never below a triangle, and one corner at a time: taking a needle off can leave the corner
+ * beside it sharper than it was.
+ *
+ * This is deliberately not part of `carve`. The pieces `carve` returns tile the shape they came
+ * from, exactly, and replay.test.js asserts it to one part in a million — it is how a bug that
+ * loses or duplicates area gets caught. Trimming removes area on purpose, so it belongs here,
+ * with the gap-opening, where a piece stops being a tiling and becomes something drawn.
+ */
+export function trimNeedles({points, cuts}) {
+  let p = points;
+  let c = cuts;
+  for (let guard = p.length; guard > 0 && p.length > 3; guard--) {
+    const n = p.length;
+    let at = -1;
+    let sharpest = MIN_CORNER;
+    for (let i = 0; i < n; i++) {
+      const angle = corner(p[(i - 1 + n) % n], p[i], p[(i + 1) % n]);
+      if (angle < sharpest) {
+        sharpest = angle;
+        at = i;
+      }
+    }
+    if (at < 0) break;
+    const prev = (at - 1 + n) % n;
+    const span = (i) => Math.hypot(p[(i + 1) % n][0] - p[i][0], p[(i + 1) % n][1] - p[i][1]);
+    const flag = span(prev) >= span(at) ? c[prev] : c[at];
+    p = p.filter((_, i) => i !== at);
+    c = c.filter((_, i) => i !== at);
+    // Dropping the first corner shifts every index down, so the edge that was `prev` — the last
+    // one — is now the last of the shorter array rather than still at `prev`.
+    c[at === 0 ? c.length - 1 : prev] = flag;
+  }
+  return {points: p, cuts: c};
+}
+
 // `least` is the size above which a shape is cut across the middle before being clipped from
 // its edge. `smallest` is the size below which a finished piece is given back to a neighbour
 // rather than drawn on its own, and `gap` is how wide the seam along a chord will be opened —

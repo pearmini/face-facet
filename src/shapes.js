@@ -7,7 +7,7 @@ import {separate} from "./separate.js";
 import {prune, simplifyTo} from "./simplify.js";
 import {openEdges, withoutNeedles} from "./triangulate.js";
 import {randomLcg} from "d3-random";
-import {carve} from "./carve.js";
+import {carve, trimNeedles} from "./carve.js";
 
 // The rings were traced at the model's own resolution, so they are lifted into image space
 // before anything is fitted to them: a rotated ellipse cannot be scaled after the fact.
@@ -329,7 +329,10 @@ export function facePieces(traced, options = {}) {
         smallest: sliver * width * height,
         gap: slice * span,
       }) ?? [];
-    for (const piece of carved) {
+    for (const raw of carved) {
+      // The needles off first, then the gap: both change what is drawn rather than what was
+      // cut, and a needle judged after the gap is judged at a width the gap gave it.
+      const piece = trimNeedles(raw);
       const points = openEdges(piece.points, piece.cuts, slice * span);
       // Which of the piece's edges are chords the carving made, and which it inherited from the
       // shape's own outline. The gap is opened along the chords and nowhere else, so this is
