@@ -20,7 +20,7 @@
 -- one another, and all it buys is the ability to retract one. Nothing identifies a device here,
 -- so there is nothing to retract and nothing to join.
 --
--- The outlines are included because reproducing the fault is the whole point: faceShapes replays
+-- The outlines are included because reproducing the fault is the whole point: facePieces replays
 -- them to exactly the picture that was complained about. The photograph is not included.
 
 create table if not exists public.reports (
