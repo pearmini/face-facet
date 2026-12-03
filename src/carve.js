@@ -612,6 +612,19 @@ function absorb(pieces, smallest, gap, {random, trapezoids}) {
     if (!merged) {
       if (!stranded.length) break;
       const gone = new Set(stranded);
+      // Never all of them. A shape that got this far cleared `speck`, which is where a shape
+      // too small to draw is refused, and `absorb` emptying it would delete it from the picture
+      // outright — a hole the size of the whole shape, which is the one thing dropping a
+      // splinter exists to avoid. A thin band of 8000px2, eight times the floor, went that way:
+      // it carves into one piece, that piece is the shape, and nothing can be merged with it.
+      // Where every piece is wanting and none can be merged, the largest stays and is drawn.
+      if (gone.size >= out.length) {
+        let keep = 0;
+        for (let i = 1; i < out.length; i++) {
+          if (Math.abs(polygonArea(asDrawn(out[i], gap))) > Math.abs(polygonArea(asDrawn(out[keep], gap)))) keep = i;
+        }
+        gone.delete(keep);
+      }
       out = out.filter((_, i) => !gone.has(i));
       continue;
     }
