@@ -149,8 +149,9 @@ export default function AboutPage() {
         <div className="about">
           <h1 className="about__title">How it works</h1>
           <p className="about__lead">
-            A photograph goes in and a couple of dozen flat shapes come out. Here is the whole of
-            it, on one picture, in six steps.
+            A portrait becomes flat shapes procedurally — no language model anywhere in it. Two
+            small vision models find the face and label its parts, and everything after that is
+            arithmetic. Here is the whole of it, on one picture, in six steps.
           </p>
           <ol className="steps">
             {STEPS.map((step, i) => (
