@@ -42,7 +42,7 @@ async function query(search) {
 // The list never asks for `outlines`. It is the large half — a hundred kilobytes a row — and
 // Postgres keeps it compressed out of line, so a column nobody selects costs this query
 // nothing. `save` is the one command that pays for it.
-const columns = "id,created_at,width,height,note,pieces";
+const columns = "id,created_at,width,height,note,pieces,resolved_at";
 
 const [command = "list"] = process.argv.slice(2);
 
@@ -56,7 +56,10 @@ if (command === "list") {
   for (const row of data) {
     const when = new Date(row.created_at).toISOString().replace("T", " ").slice(0, 16);
     const size = `${row.width}x${row.height}`;
-    console.log(`${row.id}  ${when}  ${size.padEnd(9)} ${String(row.pieces.length).padStart(2)} pieces`);
+    // Resolved ones are listed too, marked rather than filtered: a report you have dealt with
+    // is how you check you were right to.
+    const mark = row.resolved_at ? "  [resolved]" : "";
+    console.log(`${row.id}  ${when}  ${size.padEnd(9)} ${String(row.pieces.length).padStart(2)} pieces${mark}`);
     // Somebody else's sentence, printed as a quoted string rather than raw: it is free text
     // from a stranger and may hold newlines or anything else.
     console.log(`  ${row.note ? JSON.stringify(row.note) : "(no note)"}`);

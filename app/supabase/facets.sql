@@ -68,6 +68,34 @@ create policy facets_delete_own on public.facets
 
 grant select, insert, delete on public.facets to anon, authenticated;
 
+-- No update, which is what `npm run rebake` needs the service key for. Said as a `revoke`
+-- rather than left to the `grant` above, because the grant does not imply it: a Supabase
+-- project ships default privileges granting ALL on new tables in `public` to anon and
+-- authenticated, so naming some privileges adds to that set and never narrows it. Before this
+-- line `anon` held the update privilege here and the only thing refusing a write was the
+-- absence of a policy — measured, not assumed: a missing privilege answers `403 permission
+-- denied`, while row-level security filtering every row answers `204` and changes nothing, and
+-- this table answered 204.
+--
+-- Nothing was writable that should not have been, since there is no update policy. This is the
+-- second layer saying so, and the one that survives somebody adding a policy later. The
+-- service role bypasses row-level security and is unaffected, which is how rebake works.
+revoke update on public.facets from anon, authenticated;
+
+-- And the rest of what `grant all` left behind. Supabase's default privileges hand a new table
+-- in `public` every privilege there is, so this list is not paranoia about things that were
+-- asked for — it is taking back things nobody asked for and nothing uses.
+--
+-- `truncate` is the one that matters. Row-level security does not gate it: no policy applies,
+-- so the missing policy that makes everything else here safe is not a backstop at all. It is
+-- unreachable today only because PostgREST exposes no way to run it — no arbitrary SQL, and no
+-- function that does. That is a property of the API in front of the table, not of the table,
+-- and it is the wrong thing to be relying on.
+--
+-- `trigger` and `references` are harmless by comparison and go for the same reason: a privilege
+-- held by the role every visitor's browser uses should be one somebody decided to give it.
+revoke truncate, trigger, references on public.facets from anon, authenticated;
+
 -- A soft brake on flooding. Advisory for the same reason the delete policy is: browser_id is
 -- whatever the client says. Making it real would mean a server holding the service key, which
 -- is the one piece of backend this design would be worth adding.
