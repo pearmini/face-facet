@@ -105,9 +105,9 @@ function Flat({shapes}) {
 // than this and the dev page shows all of them; a visitor wants the shape of the idea, so the
 // choice of corners is merged into the shuffle that follows it.
 //
-// The captions are deliberately short. Everything that would not fit — the privacy note, the
-// determinism note — is below the grid as prose, where it can be read at length by whoever
-// wants it and skipped by everyone else.
+// The captions are deliberately short, and nothing is appended under the grid to make up for
+// it. Two notes lived there — one on privacy, one on determinism — and they restated what the
+// first and last captions already say, at the price of a wall of text under six pictures.
 const STEPS = [
   {
     title: "A photograph goes in",
@@ -207,26 +207,6 @@ export default function AboutPage() {
               </li>
             ))}
           </ol>
-          <div className="about__notes">
-            <section>
-              <h2 className="about__note-title">The photograph never leaves the page</h2>
-              <p>
-                Both models run in your browser. The picture is never uploaded, stored or sent
-                anywhere, at any size — it is measured where it was taken and thrown away, and
-                only the outlines go any further. That is why a portrait in the gallery can be
-                redrawn without one.
-              </p>
-            </section>
-            <section>
-              <h2 className="about__note-title">Everything after the first step is arithmetic</h2>
-              <p>
-                The models run once. From the outlines down it is plain arithmetic on plain
-                numbers, so the same outlines give the same {steps.pieces.length} pieces on any
-                machine, in any browser, years later. It is also why a bug can be reported as a
-                set of outlines rather than as a photograph, and fixed by replaying it.
-              </p>
-            </section>
-          </div>
           <p className="about__footer">
             The photograph is from{" "}
             <a href="https://www.pexels.com/photo/two-women-smiling-3225723/" target="_blank" rel="noopener noreferrer">

@@ -681,28 +681,6 @@
   color: var(--muted);
 }
 
-/* What would not fit in a caption. Set as prose under the grid rather than squeezed into the
-   cards, because these two are the things a stranger most often wants at length and the six
-   captions are the things they want at a glance. */
-.about__notes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem 2.5rem;
-  margin-top: 2.5rem;
-}
-
-.about__note-title {
-  margin: 0 0 0.5rem;
-  font-size: 1rem;
-  font-weight: 650;
-}
-
-.about__notes p {
-  margin: 0;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
 .about__footer {
   margin: 3rem 0 0;
   padding-top: 1.25rem;
@@ -728,10 +706,5 @@
 @media (max-width: 42rem) {
   .steps {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .about__notes {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.75rem;
   }
 }
