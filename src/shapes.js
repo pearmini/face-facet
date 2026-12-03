@@ -80,9 +80,12 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
   return fallback ?? simplifyTo(ring, ceiling);
 }
 
-// Every option the pipeline takes, with its default, in one place. `inset` is spent before
-// `faceShapes` is reached — it is counted in mask pixels, so it belongs to the tracing — but
-// it is listed here with the rest so there is one place to read them from and one to change.
+// Every option `facePieces` takes, with its default, in one place.
+//
+// `inset` is not among them, and used not to be true of this list: it was listed here for the
+// sake of one place to read, but it is counted in mask pixels and spent during tracing, so
+// passing it to `facePieces` did nothing at all. It is an argument to `traceFace` now, which is
+// the only function that can act on it.
 export const DEFAULTS = {
   floor: 3,
   ceiling: 4,
@@ -96,9 +99,8 @@ export const DEFAULTS = {
   speck: 0.0015,
   sliver: 0.001,
   bulk: 0.05,
-  quads: 0.25,
+  trapezoids: 0.25,
   seed: 42,
-  inset: 0,
 };
 
 // Spreading the caller's options over the defaults is not the same as declaring the defaults in
@@ -133,16 +135,16 @@ export function withDefaults(options = {}) {
 // came from with it. bulk is how big a shape has to be, as a fraction of the
 // image, before it is cut across the middle rather than nibbled at the edge: a neck at four
 // tenths of a percent keeps the even pieces clipping gives it, while a veil at a quarter of
-// the picture is divided first. quads is how often a piece comes off
+// the picture is divided first. trapezoids is how often a piece comes off
 // four-sided rather than as a triangle, and seed fixes which ones do, so the same photo gives
 // the same picture twice.
 //
 //
-// `traced` is what `traceRegions` hands back: the regions as plain geometry, carrying the size
-// of the image they were traced from. Nothing here touches a mask or a photograph, so the same
-// `traced` always gives the same picture, on any machine.
-export function faceShapes(traced, options = {}) {
-  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, quads, seed} =
+// `traced` is what `traceFace` hands back as `outlines`: the regions as plain geometry,
+// carrying the size of the image they were traced from. Nothing here touches a mask or a
+// photograph, so the same `outlines` always gives the same picture, on any machine.
+export function facePieces(traced, options = {}) {
+  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, trapezoids, seed} =
     withDefaults(options);
   const {width, height} = traced;
   // Before anything is fitted: one lens per eye, for every face wearing glasses. The segmenter
@@ -216,7 +218,7 @@ export function faceShapes(traced, options = {}) {
 
   const parts = [];
   const lobes = [];
-  const triangles = [];
+  const pieces = [];
   for (const region of regions) {
     if (region.type !== "contour") continue;
     const name = region.name;
@@ -315,21 +317,21 @@ export function faceShapes(traced, options = {}) {
     // chord, or a triangle when no trapezoid can. A trapezoid costs the shape two corners and a
     // triangle one, so the quiet four-sided pieces come off first and the triangles are left for
     // the corners nothing else could cover.
-    const pieces =
+    const carved =
       carve(outline.points, {
         random,
-        quads,
+        trapezoids,
         least: bulk * width * height,
         smallest: sliver * width * height,
         gap: slice * span,
       }) ?? [];
-    for (const piece of pieces) {
+    for (const piece of carved) {
       const points = openEdges(piece.points, piece.cuts, slice * span);
       // Which of the piece's edges are chords the carving made, and which it inherited from the
       // shape's own outline. The gap is opened along the chords and nowhere else, so this is
       // what tells a seam between two pieces from a piece's own silhouette — and a renderer
       // that wants to draw the two differently needs it as much as a test that checks them.
-      triangles.push({
+      pieces.push({
         type: "polygon",
         region: outline.region,
         feature: false,
@@ -346,11 +348,16 @@ export function faceShapes(traced, options = {}) {
 
   const landmarkFeatures = features.filter((shape) => shape.type !== "ellipse");
   return {
+    // What you draw, in paint order: the face broken into pieces, then the features on top.
+    pieces: [...pieces, ...features],
     notes,
-    lobes: [...lobes, ...features],
-    placements: [...placements, ...features],
-    triangles: [...triangles, ...features],
-    shapes: [...outlines, ...features],
-    contours: [...contours, ...landmarkFeatures],
+    // The geometry on the way to `pieces`, for a dev view or for reading a report. Nothing here
+    // is needed to draw the picture.
+    stages: {
+      shapes: [...outlines, ...features],
+      lobes: [...lobes, ...features],
+      placements: [...placements, ...features],
+      contours: [...contours, ...landmarkFeatures],
+    },
   };
 }

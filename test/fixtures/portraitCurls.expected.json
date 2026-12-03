@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "case": "portraitCurls",
   "width": 1328,
   "height": 1184,
@@ -1033,7 +1033,7 @@
       ]
     }
   ],
-  "triangles": [
+  "pieces": [
     {
       "type": "polygon",
       "region": "hair",

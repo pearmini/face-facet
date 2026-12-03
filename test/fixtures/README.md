@@ -18,6 +18,25 @@ traces one; `script/shoot.js` only takes screenshots, into `shots/`, which is no
 never writes an `outline.json`. Use it when a change to the drawing has been accepted and you
 would rather not press Save ten times; pressing Save is still the more faithful of the two.
 
+It is not a way to restructure these files. `Math.hypot`, `atan2`, `cos` and `sin` are
+implementation-defined, so a bless run rewrites every number it touches by around `1e-13`px even
+when nothing about the drawing has changed — which is why renaming a key here was done by
+substituting the one line that holds it, and checked by parsing the result against the committed
+file. Reach for bless when the picture is meant to change, and for nothing else.
+
+## The shape of a file
+
+`expected.json` is deliberately **flat**: `lobes`, `placements`, `shapes`, `pieces`, `notes` at
+the top level. It does not mirror what `facePieces` returns, and is not trying to — `toFixture`
+splits one result into two files, filters every shape down to `FIELDS`, parks `landmarks` in the
+outline half, and stores no `contours` at all. An object here called `stages` would look like the
+API's and hold three of its four members, and a half-mirror is worse than an honest difference.
+`test/replay.test.js` flattens the replayed result in one line to meet it.
+
+`version` covers the pair. An outline of one version beside an expected half of another is a
+half-updated working tree, and the assertion that both match is there to say so rather than let
+the comparison fail somewhere confusing.
+
 To save one: `npm run dev`, open a case, press Save.
 
 Then `npm test` replays the outlines and checks them, and `npm run report` prints the numbers for

@@ -1,5 +1,5 @@
 // Every fixture drawn as the app would show it, side by side, for choosing one.
-import {faceShapes} from "../src/shapes.js";
+import {facePieces} from "../src/shapes.js";
 import {bakeSprites, closeSprites, compositeSprites} from "../app/src/watercolorSprites.js";
 import {PAPER, domainOf, makePalette} from "../shared/watercolor.js";
 
@@ -20,9 +20,9 @@ const counts = {};
 
 for (const name of names) {
   const outline = await fetch(`/fixtures/${name}.outline.json`).then((r) => r.json());
-  const {triangles} = faceShapes(outline, outline.options ?? {});
+  const {pieces} = facePieces(outline, outline.options ?? {});
   const {width, height} = outline;
-  const sprites = await bakeSprites(triangles, {scale: 1, palette: makePalette(domainOf(triangles))});
+  const sprites = await bakeSprites(pieces, {scale: 1, palette: makePalette(domainOf(pieces))});
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -35,9 +35,9 @@ for (const name of names) {
   box.style.cssText = "margin:0;width:270px";
   canvas.style.cssText = "width:100%;height:auto;display:block";
   const cap = document.createElement("figcaption");
-  cap.textContent = `${name} — ${triangles.length} shapes`;
+  cap.textContent = `${name} — ${pieces.length} shapes`;
   box.append(canvas, cap);
   sheet.append(box);
-  counts[name] = triangles.length;
+  counts[name] = pieces.length;
 }
 window.__gallery = counts;

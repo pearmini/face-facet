@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "case": "portraitBeanie",
   "width": 700,
   "height": 1050,
@@ -514,7 +514,7 @@
       ]
     }
   ],
-  "triangles": [
+  "pieces": [
     {
       "type": "polygon",
       "region": "hair",

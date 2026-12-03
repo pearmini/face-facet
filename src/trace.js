@@ -19,10 +19,12 @@ function traceMask(mask, inset) {
 // on another, which is why the segmenter's dtype is pinned. Everything below this line is plain
 // arithmetic on plain numbers, and reproduces exactly anywhere.
 //
-// So the pipeline is cut here. `traceRegions` takes the last raster data there is — the masks,
-// at the model's own resolution — and hands back nothing but numbers. What it returns can be
-// written to a file, read back, and run through the rest of the pipeline to the same answer,
-// which is what makes the drawing testable without the models or the photograph.
+// So the pipeline is cut here, and the public API is cut here with it: this is the last thing
+// `traceFace` does, and what it hands back is what `facePieces` takes. `traceRegions` takes the
+// last raster data there is — the masks, at the model's own resolution — and hands back nothing
+// but numbers. What it returns can be written to a file, read back, and run through the rest of
+// the pipeline to the same answer, which is what makes the drawing testable without the models
+// or the photograph.
 //
 // Rings are left in the mask's own coordinates rather than lifted into image space. Marching
 // squares puts them on the mask grid, so they are whole and half numbers — `123,45.5` rather

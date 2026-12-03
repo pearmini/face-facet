@@ -78,7 +78,7 @@ function contains(ring, x, y) {
 }
 
 // An ellipse as a ring, so a lens this module worked out is the same kind of thing as a lens the
-// mask traced: `faceShapes` fits every ellipse region from its ring and knows nothing about
+// mask traced: `facePieces` fits every ellipse region from its ring and knows nothing about
 // where the ring came from. Fitting this one back gives the ellipse it was drawn from, so
 // nothing is lost by the round trip.
 // Whether a fitted ellipse could be a lens.

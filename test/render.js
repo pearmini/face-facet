@@ -354,7 +354,7 @@ function closest(A, B) {
 // picture looks like a broken outline and is one thin piece, and a corner that looks dragged
 // has merely been renumbered by a prune. This prints the numbers instead, in the browser the
 // picture was drawn in.
-export function renderReport({width, height, shapes = [], placements = [], triangles = [], notes = []} = {}) {
+export function renderReport({width, height, shapes = [], placements = [], pieces = [], notes = []} = {}) {
   const span = Math.min(width, height);
   const flat = shapes.filter((shape) => !shape.feature && shape.points);
   const put = placements.filter((shape) => !shape.feature && shape.points);
@@ -362,7 +362,7 @@ export function renderReport({width, height, shapes = [], placements = [], trian
   // the two lists are different lengths — 30 against 5 on the glasses — and matching them up
   // in order compared each shape with somebody else's placement.
   const placedById = new Map(put.filter((shape) => shape.id !== undefined).map((shape) => [shape.id, shape]));
-  const pieces = triangles.filter((shape) => !shape.feature && shape.points);
+  const drawn = pieces.filter((shape) => !shape.feature && shape.points);
   const lines = [`${width}x${height}  seam ${(0.035 * span).toFixed(1)}px  slice ${(0.024 * span).toFixed(1)}px`];
 
   const sharpest = (points) => {
@@ -440,7 +440,7 @@ export function renderReport({width, height, shapes = [], placements = [], trian
 
   // Pieces, thinnest first, since a splinter is what a thin piece looks like on the page and
   // area alone never catches one.
-  const ranked = pieces
+  const ranked = drawn
     .map((piece) => ({
       region: piece.region,
       n: piece.points.length,
@@ -448,7 +448,7 @@ export function renderReport({width, height, shapes = [], placements = [], trian
       w: widest(piece.points),
     }))
     .sort((a, b) => a.fat - b.fat);
-  lines.push(`${pieces.length} pieces drawn, thinnest first:`);
+  lines.push(`${drawn.length} pieces drawn, thinnest first:`);
   lines.push(
     ...ranked
       .slice(0, 5)
@@ -465,8 +465,8 @@ export function renderReport({width, height, shapes = [], placements = [], trian
 
   // Every piece as it is drawn, thinnest first, so a degenerate one can be matched to the
   // shape it came from and the whole decomposition replayed.
-  lines.push(`all ${pieces.length} pieces as drawn (thinnest first):`);
-  pieces
+  lines.push(`all ${drawn.length} pieces as drawn (thinnest first):`);
+  drawn
     .map((piece) => ({piece, fat: fatness(piece.points)}))
     .sort((a, b) => a.fat - b.fat)
     .forEach(({piece, fat}) => {

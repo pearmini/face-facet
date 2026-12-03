@@ -23,7 +23,7 @@ import {domainOf, makePalette} from "../../shared/watercolor.js";
  * `replayKey` is the replay button: change it and the effect runs again from the top.
  */
 export default function Reveal({
-  triangles,
+  pieces,
   width,
   height,
   paletteDomain,
@@ -53,7 +53,7 @@ export default function Reveal({
   useEffect(() => {
     const canvas = canvasRef.current;
     const slot = slotRef.current;
-    if (!canvas || !slot || !triangles?.length) return undefined;
+    if (!canvas || !slot || !pieces?.length) return undefined;
 
     const abort = new AbortController();
     let stop = null;
@@ -65,9 +65,9 @@ export default function Reveal({
         // large the canvas around them happens to be.
         const slotWidth = slot.getBoundingClientRect().width || width;
         const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
-        const palette = makePalette(paletteDomain ?? domainOf(triangles));
+        const palette = makePalette(paletteDomain ?? domainOf(pieces));
 
-        sprites = await bakeSprites(triangles, {scale: (slotWidth / width) * dpr, palette, signal: abort.signal});
+        sprites = await bakeSprites(pieces, {scale: (slotWidth / width) * dpr, palette, signal: abort.signal});
 
         stop = startFacetReveal(canvas, sprites, {width, height, loop, layout, onComplete: onSettled});
       } catch (error) {
@@ -81,7 +81,7 @@ export default function Reveal({
       closeSprites(sprites);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [triangles, width, height, paletteDomain, replayKey, loop]);
+  }, [pieces, width, height, paletteDomain, replayKey, loop]);
 
   return (
     <>

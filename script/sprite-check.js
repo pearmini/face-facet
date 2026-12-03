@@ -5,7 +5,7 @@
 // The app flies bitmaps rather than live SVG, for reasons set out in app/src/watercolorSprites.js.
 // The reason that is acceptable is that the landed picture is supposed to be identical to
 // `renderWatercolor`'s, not merely similar — so this opens test/sprites.html, which replays every
-// fixture through `faceShapes`, draws it both ways, and compares the pixels.
+// fixture through `facePieces`, draws it both ways, and compares the pixels.
 //
 // No models and no photographs are involved: the fixtures hold the traced outlines, and
 // everything below them is arithmetic. A run takes seconds, unlike `npm run shoot`.

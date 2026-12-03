@@ -7,7 +7,7 @@
 // rests on — that the frame after everything lands is exactly the landed picture, with nothing
 // left over from the journey. Runs off a fixture, so no models, no camera, no photograph.
 
-import {faceShapes} from "../src/shapes.js";
+import {facePieces} from "../src/shapes.js";
 import {bakeSprites, closeSprites, compositeSprites} from "../app/src/watercolorSprites.js";
 import {drawReveal, planReveal} from "../app/src/revealAnimation.js";
 import {PAPER, domainOf, makePalette} from "../shared/watercolor.js";
@@ -21,11 +21,11 @@ const strip = document.getElementById("strip");
 
 const outline = await fetch(`/fixtures/${name}.outline.json`).then((r) => r.json());
 const options = outline.options ?? {};
-const {triangles} = faceShapes(outline, options);
+const {pieces} = facePieces(outline, options);
 const {width, height} = outline;
 
-const palette = makePalette(domainOf(triangles));
-const sprites = await bakeSprites(triangles, {scale: 1, palette});
+const palette = makePalette(domainOf(pieces));
+const sprites = await bakeSprites(pieces, {scale: 1, palette});
 const plan = planReveal(sprites, {width, height});
 
 // A stand-in window, with the portrait centred in one about half again its size — roughly how

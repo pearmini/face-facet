@@ -4,7 +4,7 @@
 -- and Name2Tree's `trees`.
 --
 -- Two halves to a row. `pieces` is the drawing — small, rounded, asked for by every list query.
--- `outlines` is the replay input `faceShapes` needs to reproduce the geometry exactly: around
+-- `outlines` is the replay input `facePieces` needs to reproduce the geometry exactly: around
 -- 90KB, read only when one portrait is opened. Postgres TOASTs anything over a couple of
 -- kilobytes, compressing it and moving it out of the main table, and never decompresses a
 -- column that was not selected — so keeping the big half in the row costs the grid nothing, and

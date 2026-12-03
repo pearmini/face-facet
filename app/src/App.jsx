@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
-import {facet, warmUp} from "face-facet";
+import {facePieces, traceFace, warmUp} from "face-facet";
 import Bar from "./Bar.jsx";
 import PortraitView from "./PortraitView.jsx";
 import Reveal from "./Reveal.jsx";
@@ -128,19 +128,21 @@ export default function App() {
     setPhase("working");
     setNotice(null);
     try {
-      const out = await facet(canvas, {});
+      const traced = await traceFace(canvas);
       if (mine !== epoch.current) return;
-      if (!out.outlines) {
+      if (!traced.outlines) {
         setNotice("No face found. Try more light, or a photo with the face a little larger.");
         setPhase(streamRef.current ? "preview" : "idle");
         return;
       }
-      // `segmentation` is megabytes of raw masks and nothing downstream wants it.
+      // Nothing of the models is kept: `traced.debug` holds the raw masks and is left where it
+      // is, and the camera frame on the canvas is overwritten by the next capture.
+      const {pieces} = facePieces(traced.outlines, {});
       setResult({
-        width: out.width,
-        height: out.height,
-        triangles: out.triangles,
-        outlines: out.outlines,
+        width: traced.width,
+        height: traced.height,
+        pieces,
+        outlines: traced.outlines,
         options: {},
       });
       setPhase("result");
@@ -261,7 +263,7 @@ export default function App() {
             <h1 className="sr-only">Face Facet</h1>
             <div className="hero">
               <Reveal
-                triangles={demo.pieces}
+                pieces={demo.pieces}
                 width={demo.width}
                 height={demo.height}
                 paletteDomain={demo.paletteDomain}
@@ -323,7 +325,7 @@ export default function App() {
         {phase === "result" && result && (
           <div className="panel">
             <PortraitView
-              triangles={result.triangles}
+              pieces={result.pieces}
               width={result.width}
               height={result.height}
               onError={(error) => setNotice(error.message)}

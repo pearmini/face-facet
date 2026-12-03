@@ -15,7 +15,7 @@ import {cropPortrait} from "./revealAnimation.js";
  * is the whole window, so what leaves has to be cut out of it when the reveal completes.
  */
 export default function PortraitView({
-  triangles,
+  pieces,
   width,
   height,
   paletteDomain,
@@ -57,7 +57,7 @@ export default function PortraitView({
     <>
       <div className="viewport viewport--art">
         <Reveal
-          triangles={triangles}
+          pieces={pieces}
           width={width}
           height={height}
           paletteDomain={paletteDomain}

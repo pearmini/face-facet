@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "case": "reportSplitLens",
   "width": 720,
   "height": 720,
@@ -598,7 +598,7 @@
       ]
     }
   ],
-  "triangles": [
+  "pieces": [
     {
       "type": "polygon",
       "region": "hair",

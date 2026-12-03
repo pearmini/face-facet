@@ -3,8 +3,8 @@ import {loadSegmenter} from "./segments.js";
 
 // Fetches both models without asking them to look at anything.
 //
-// This exists because there is no way to warm the models up through `facet`. Handing it a blank
-// canvas finds no face, and `facet` returns at that point without ever reaching the segmenter —
+// This exists because there is no way to warm the models up through `traceFace`. Handing it a
+// blank canvas finds no face, and it returns at that point without ever reaching the segmenter —
 // which is the model worth warming, being tens of megabytes to download and seconds to run
 // against the landmarker's twenty-five milliseconds. A warm-up that quietly skipped it would be
 // worse than none, because it would look like it had worked.
