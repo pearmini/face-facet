@@ -96,7 +96,7 @@ export const DEFAULTS = {
   speck: 0.0015,
   sliver: 0.001,
   bulk: 0.05,
-  quads: 0.25,
+  trapezoids: 0.25,
   seed: 42,
   inset: 0,
 };
@@ -133,7 +133,7 @@ export function withDefaults(options = {}) {
 // came from with it. bulk is how big a shape has to be, as a fraction of the
 // image, before it is cut across the middle rather than nibbled at the edge: a neck at four
 // tenths of a percent keeps the even pieces clipping gives it, while a veil at a quarter of
-// the picture is divided first. quads is how often a piece comes off
+// the picture is divided first. trapezoids is how often a piece comes off
 // four-sided rather than as a triangle, and seed fixes which ones do, so the same photo gives
 // the same picture twice.
 //
@@ -142,7 +142,7 @@ export function withDefaults(options = {}) {
 // of the image they were traced from. Nothing here touches a mask or a photograph, so the same
 // `traced` always gives the same picture, on any machine.
 export function faceShapes(traced, options = {}) {
-  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, quads, seed} =
+  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, trapezoids, seed} =
     withDefaults(options);
   const {width, height} = traced;
   // Before anything is fitted: one lens per eye, for every face wearing glasses. The segmenter
@@ -318,7 +318,7 @@ export function faceShapes(traced, options = {}) {
     const pieces =
       carve(outline.points, {
         random,
-        quads,
+        trapezoids,
         least: bulk * width * height,
         smallest: sliver * width * height,
         gap: slice * span,

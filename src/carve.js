@@ -278,7 +278,7 @@ function splitQuad({points, cuts}, allow) {
 // Four-sided pieces are the exception rather than the rule: at every step the shape draws for
 // one, and mostly takes a triangle. A picture made entirely of trapezoids reads as a tiling
 // rather than as a face broken into facets, and the occasional four-sided piece among the
-// triangles is what gives it its variety. `quads` is how often one is drawn for, and `random`
+// triangles is what gives it its variety. `trapezoids` is how often one is drawn for, and `random`
 // makes that repeatable.
 //
 // Which one is taken is decided by size, and not by taking the biggest. The shape knows how
@@ -290,7 +290,7 @@ function splitQuad({points, cuts}, allow) {
 // A trapezoid is taken from four corners in a row and a triangle from three, so a piece is
 // always bounded by the shape's own outline except along the one chord that freed it. Each
 // piece comes back with that chord marked, so the gap opens there and nowhere else.
-function clip(polygon, cuts, {random, quads}) {
+function clip(polygon, cuts, {random, trapezoids}) {
   let ring = polygon.map((point, i) => ({point, cut: cuts[i]}));
   const pieces = [];
   // Trapezoids take two corners each until four are left, and those four split in two.
@@ -330,7 +330,7 @@ function clip(polygon, cuts, {random, quads}) {
     let best = null;
     const turn = winding(points);
     // Most pieces come off as triangles; now and then one comes off four-sided.
-    const wantQuad = random() < quads;
+    const wantQuad = random() < trapezoids;
     for (let i = 0; wantQuad && i < n; i++) {
       const quad = [0, 1, 2, 3].map((k) => points[(i + k) % n]);
       const lean = trapezoid(quad);
@@ -360,7 +360,7 @@ function clip(polygon, cuts, {random, quads}) {
   const last = {points: ring.map((d) => d.point), cuts: ring.map((d) => d.cut)};
   // Four corners left over are always split, never kept as one piece — into a triangle and a
   // trapezoid where the geometry allows it, and two triangles where it does not.
-  if (last.points.length === 4) pieces.push(...splitQuad(last, random() < quads));
+  if (last.points.length === 4) pieces.push(...splitQuad(last, random() < trapezoids));
   else pieces.push(last);
   return pieces;
 }
@@ -528,10 +528,10 @@ function absorb(pieces, smallest, gap) {
 // its edge. `smallest` is the size below which a finished piece is given back to a neighbour
 // rather than drawn on its own, and `gap` is how wide the seam along a chord will be opened —
 // needed here because a piece is judged at the size it will be drawn, not the size it was cut.
-export function carve(polygon, {random = () => 1, quads = 0, least = Infinity, smallest = 0, gap = 0} = {}) {
+export function carve(polygon, {random = () => 1, trapezoids = 0, least = Infinity, smallest = 0, gap = 0} = {}) {
   if (polygon.length < 3) return null;
   const whole = {points: polygon, cuts: polygon.map(() => false)};
-  const pieces = divide(whole, least).flatMap((part) => clip(part.points, part.cuts, {random, quads}));
+  const pieces = divide(whole, least).flatMap((part) => clip(part.points, part.cuts, {random, trapezoids}));
   return absorb(
     pieces.filter((piece) => piece.points.length >= 3 && polygonArea(piece.points) > 0),
     smallest,

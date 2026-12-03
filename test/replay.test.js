@@ -157,7 +157,7 @@ for (const {name, outline, expected, unreadable} of cases) {
         for (const seed of [1, 42, 7777]) {
           const pieces = carve(shape.points, {
             random: randomLcg(seed),
-            quads: options.quads,
+            trapezoids: options.trapezoids,
             least: options.bulk * outline.width * outline.height,
             smallest: options.sliver * outline.width * outline.height,
             gap: slice,
@@ -301,7 +301,7 @@ for (const {name, outline, expected, unreadable} of cases) {
         const pieces =
           carve(shape.points, {
             random,
-            quads: options.quads,
+            trapezoids: options.trapezoids,
             least: options.bulk * outline.width * outline.height,
             smallest: options.sliver * outline.width * outline.height,
             gap: slice,
