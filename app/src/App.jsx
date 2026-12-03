@@ -247,9 +247,15 @@ export default function App() {
       <Bar
         onHome={goHome}
         right={
-          <Link className="bar__link" to="/gallery">
-            Gallery
-          </Link>
+          <>
+            <Link className="bar__link bar__link--quiet" to="/about" aria-label="How it works">
+              <span className="bar__link-wide">How it works</span>
+              <span className="bar__link-tight">How</span>
+            </Link>
+            <Link className="bar__link" to="/gallery">
+              Gallery
+            </Link>
+          </>
         }
       />
 

@@ -32,6 +32,7 @@
     "report": "node script/report.js",
     "reports": "node script/reports.js",
     "examples": "node script/make-examples.js",
+    "steps": "node script/make-steps.js",
     "bless": "node script/bless.js",
     "rebake": "node script/rebake.js",
     "shoot": "node script/shoot.js",

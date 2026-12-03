@@ -580,3 +580,156 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* The "How it works" page.
+ *
+ * A column rather than the gallery's grid: these are five steps in an order, and a grid would
+ * invite the eye to wander between them. Wide enough for the picture and its paragraphs side by
+ * side on a desktop, stacking under each other on a phone where side-by-side would leave both
+ * too narrow to read. */
+.about {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding-bottom: 1rem;
+}
+
+.about__title {
+  margin: 1.5rem 0 0;
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.about__lead {
+  margin: 0.6rem 0 0;
+  max-width: 34rem;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.steps {
+  list-style: none;
+  margin: 2.25rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2.75rem;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: start;
+}
+
+/* The frame is what makes five different kinds of picture — a photograph, two of line work, one
+   of flat colour and one painted — read as five of the same thing. */
+.step__frame {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--paper);
+  aspect-ratio: 900 / 735;
+  display: grid;
+  place-items: stretch;
+}
+
+.step__art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.step__title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+
+/* The number sits in the margin of its own heading rather than in the text, so the headings
+   line up with each other and the count is scannable without being read. */
+.step__number {
+  flex: none;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 1.1rem;
+}
+
+.step__text p {
+  margin: 0.7rem 0 0;
+  line-height: 1.6;
+  max-width: 36rem;
+}
+
+/* The second paragraph of a step is usually the one that could be skipped — the privacy note,
+   the aside about two faces — so it is set quieter than the sentence that carries the step. */
+.step__aside {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.about__footer {
+  margin: 3rem 0 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.about__footer a {
+  color: inherit;
+}
+
+@media (max-width: 46rem) {
+  .step {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .steps {
+    gap: 2.25rem;
+  }
+}
+
+/* Beside the pill that is the page's actual destination, not another of it. Both as pills read
+   as a choice between two equal places, when one is where the app goes and the other is an
+   explanation you may never want. */
+.bar__link--quiet {
+  border-color: transparent;
+  color: var(--muted);
+  padding-inline: 0.5rem;
+}
+
+.bar__link--quiet:hover {
+  color: var(--ink);
+  background: none;
+}
+
+/* The bar is wordmark, two links and a mark; on a narrow phone that is more than fits, and the
+   explanation is the one that can wait until there is room for it. */
+/* Shortened rather than hidden. It was hidden here first, and that left the explanation
+   reachable only by typing the URL on a phone — which is the device a stranger is most likely
+   to arrive on, and a page nobody can find is worse than a cramped label. `display: none` takes the
+   wide span out of the accessibility tree as well as off the screen, so the link carries an
+   `aria-label` and reads as "How it works" at every width. */
+.bar__link-tight {
+  display: none;
+}
+
+@media (max-width: 26rem) {
+  .bar__link-wide {
+    display: none;
+  }
+
+  .bar__link-tight {
+    display: inline;
+  }
+}
