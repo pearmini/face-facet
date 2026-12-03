@@ -54,8 +54,13 @@ function missingPhoto(width, height) {
  *
  * `note` is what the case is: somebody's complaint for a report, a line about what went wrong
  * for one kept as a fixture. `measured` is the line of numbers under it.
+ *
+ * `photo` is the picture to stand in the first panel. A report has none and gets the placeholder
+ * below, which is what this was written for; a portrait replayed from its saved outlines does
+ * have one, because the photograph is in test/images and loading it costs nothing. Only the
+ * masks are missing from a replay, and only those — see the note in portrait.js.
  */
-export function replayPanels(outlines, {options = {}, note, measured, faint = false, size} = {}) {
+export function replayPanels(outlines, {options = {}, note, measured, faint = false, size, photo} = {}) {
   // `size` is the row's own width and height, for a report whose outlines somehow lack them:
   // the panel below divides by these, and `undefined` there is an aspect-ratio of NaN and a
   // row of panels with no shape at all rather than a case that says what is wrong.
@@ -72,7 +77,7 @@ export function replayPanels(outlines, {options = {}, note, measured, faint = fa
     describe(note, `${measured}  ·  ${width}x${height}  ·  ${pieces.length} shapes, ${drawn} drawn pieces`, faint),
     compare(
       [
-        missingPhoto(width, height),
+        photo ?? missingPhoto(width, height),
         renderShapes(contours, {...trace, strokeWidth: 4}),
         renderShapes(lobes, {...trace, strokeWidth: 4}),
         renderShapes(placements, {...trace, strokeWidth: 4}),

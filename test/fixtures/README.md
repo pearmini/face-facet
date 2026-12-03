@@ -37,7 +37,15 @@ API's and hold three of its four members, and a half-mirror is worse than an hon
 half-updated working tree, and the assertion that both match is there to say so rather than let
 the comparison fail somewhere confusing.
 
-To save one: `npm run dev`, open a case, press Save.
+To save one: `npm run dev`, open a case **with `&trace=1` in the address**, press Save.
+
+A portrait replays from the fixture it already has unless that parameter is there, so opening one
+the ordinary way runs no models and Save is off — the button says so. That is the usual thing to
+want: the replay is the geometry `npm test` checks, it draws in about two seconds instead of
+thirty, and it is the same on every machine. Tracing is for the two occasions it cannot serve —
+making a fixture that does not exist yet or replacing one deliberately, and seeing the
+segmentation panel, which needs masks no fixture stores. `node script/shoot.js <case> --trace`
+is the same choice from the command line.
 
 Then `npm test` replays the outlines and checks them, and `npm run report` prints the numbers for
 every case at once. Nothing below the tracing step touches a model or an image, so the replay

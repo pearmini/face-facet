@@ -268,11 +268,17 @@
     // By category, but a case can opt out: the three report cases sit among the portraits and
     // have no photograph behind them, so there is nothing for Save to trace. Without this the
     // button would offer to write a fixture and then overwrite one of these with itself.
-    const can = group.value === "test" && cases[select.value]?.savable !== false;
+    const current = cases[select.value];
+    const can = group.value === "test" && current?.savable !== false;
     save.disabled = !can;
+    // Two different reasons the button is off, and they want different sentences: a report has
+    // no photograph behind it and never will, while a portrait being replayed has one and is a
+    // parameter away from tracing it.
     save.title = can
       ? "Write test/fixtures/<case>.outline.json and .expected.json"
-      : "Only a case traced from a photograph produces a fixture";
+      : current?.replaying
+        ? "Replayed from a saved fixture — add &trace=1 to the address to run the models and save a new one"
+        : "Only a case traced from a photograph produces a fixture";
   }
 
   // Whatever the last save said, beside the button.
@@ -327,7 +333,10 @@
     savable();
     resolvable();
     copyable();
-    history.pushState(null, "", `?name=${select.value}`);
+    // `trace` carried through, or switching cases would quietly drop back to replaying while
+    // portrait.js — which read the parameter once, at load — still believes it is tracing.
+    const trace = new URL(location).searchParams.get("trace");
+    history.pushState(null, "", `?name=${select.value}${trace ? `&trace=${trace}` : ""}`);
     render();
   }
 

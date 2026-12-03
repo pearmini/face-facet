@@ -13,8 +13,55 @@ import {
   compare,
 } from "../render.js";
 
-function facetCase(file, options) {
+// Whether to run the models at all, from the address: `?name=portraitMan&trace=1`.
+//
+// Read once, when the page loads, so switching cases from the menu stays in one mode rather
+// than changing behaviour halfway through a session. index.html carries the parameter through
+// the `history.pushState` it does on every switch, so a reload keeps the mode too.
+const tracing = new URL(location).searchParams.get("trace") === "1";
+
+// The saved outlines, by case name, as loaders rather than imports: the keys are known
+// synchronously — which is what decides whether a case can replay at all — while the 90 to
+// 180 kilobytes behind each one are fetched only for the case actually on screen.
+const saved = import.meta.glob("../fixtures/*.outline.json");
+
+/**
+ * A portrait, drawn from its saved outlines where there are any, and traced where there are not.
+ *
+ * Tracing fetches tens of megabytes of weights and runs two networks, and it did so on every
+ * single load of every single case — to produce outlines already sitting in test/fixtures. The
+ * split this library is built around says that is unnecessary: `traceFace` ends the raster half
+ * and everything after it is arithmetic over the outlines, so a replay draws exactly what a
+ * trace would, in every panel that does not need the raster.
+ *
+ * Exactly one panel does. `segmentation` is the masks, which are megabytes and are deliberately
+ * not stored, so a replayed case shows nine panels of the ten — the photograph included, since
+ * that is in test/images and costs a `loadImage`.
+ *
+ * What is given up is worth saying plainly: this page is the only place the models run on your
+ * machine. The suite cannot run them, and nothing compares a fresh trace against the stored
+ * outlines, so that check was always by eye — but it was the only one there is. `?trace=1` is
+ * how you get it back, and it is also the only way to save a new fixture, which is why the Save
+ * button is off without it.
+ */
+function facetCase(name, file, options) {
+  const fixture = saved[`../fixtures/${name}.outline.json`];
+  // A case with no fixture yet has nothing to replay and traces whatever the address says.
+  const replaying = !tracing && Boolean(fixture);
+
   const run = async () => {
+    if (replaying) {
+      const outlines = (await fixture()).default;
+      return replayPanels(outlines, {
+        // The options the fixture was saved with, so a replay reproduces it rather than the
+        // case's current ones — the same rule the report cases follow.
+        options: outlines.options ?? options ?? {},
+        photo: await loadImage(`./images/${file}`),
+        note: `Replayed from test/fixtures/${name}.outline.json — no models ran, so there is no segmentation panel.`,
+        measured: "add &trace=1 to the address to run the models and save a new fixture",
+        faint: true,
+      });
+    }
     const image = await loadImage(`./images/${file}`);
     const traced = await traceFace(image, options);
     const {width, height, outlines} = traced;
@@ -55,43 +102,47 @@ function facetCase(file, options) {
   // Named so a script driving the page can load the same photo the case does.
   run.file = file;
   run.options = options;
+  // Only a traced case has anything new to write; a replay would overwrite a fixture with
+  // itself. `replaying` as well, so the button can say which of the two reasons it is.
+  run.savable = !replaying;
+  run.replaying = replaying;
   return run;
 }
 
-export const portraitMan = facetCase("portrait.jpg");
+export const portraitMan = facetCase("portraitMan", "portrait.jpg");
 
 // A knit hat, which is the only case that exercises the hat region.
-export const portraitBeanie = facetCase("beanie.jpg");
+export const portraitBeanie = facetCase("portraitBeanie", "beanie.jpg");
 
 // Glasses, and a face tilted steeply back: a hard pose for the landmarker.
-export const portraitGlasses = facetCase("glasses.jpg");
+export const portraitGlasses = facetCase("portraitGlasses", "glasses.jpg");
 
 // Long hair falling past the shoulders, the largest hair region of the set.
-export const portraitLongHair = facetCase("longhair.jpg");
+export const portraitLongHair = facetCase("portraitLongHair", "longhair.jpg");
 
 // A full side profile, where one ear is square on and the other is hidden.
-export const portraitProfile = facetCase("profile.jpg");
+export const portraitProfile = facetCase("portraitProfile", "profile.jpg");
 
 // Short curly hair and no accessories, so the hair is the whole silhouette.
-export const portraitCurls = facetCase("curls.png");
+export const portraitCurls = facetCase("portraitCurls", "curls.png");
 
 // A beanie over long hair: hat and hair both run off the bottom of the frame.
-export const portraitWoolhat = facetCase("woolhat.png");
+export const portraitWoolhat = facetCase("portraitWoolhat", "woolhat.png");
 
 // A full beard, which the segmenter has no label for and reads as skin or hair.
-export const portraitBeard = facetCase("beard.png");
+export const portraitBeard = facetCase("portraitBeard", "beard.png");
 
 // A beanie, round glasses and a high collar at once, with the head turned away.
-export const portraitFleece = facetCase("fleece.png");
+export const portraitFleece = facetCase("portraitFleece", "fleece.png");
 
 // A veil billowing over the head and hands holding a cup: the only case with a hat region
 // that is nothing like a hat, and the only one where something crosses the face.
-export const portraitVeil = facetCase("veil.png");
+export const portraitVeil = facetCase("portraitVeil", "veil.png");
 
 // Two people in one frame, which is the only case with more than one face. The second face's
 // regions carry a `#2` suffix — `nose#2`, `leftIris#2` — so it is also the only case that
 // exercises those names end to end, from the landmarker through tracing to the palette.
-export const portraitPair = facetCase("pair.jpg");
+export const portraitPair = facetCase("portraitPair", "pair.jpg");
 
 // Three cases with no photograph behind them.
 //
