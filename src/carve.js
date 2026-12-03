@@ -661,11 +661,22 @@ function corner(a, b, c) {
  * the mistake `absorb` had to be stopped from making a commit ago. Taking the corner away costs
  * 8% of this piece and lifts its fatness from 0.186 to 0.584.
  *
- * What replaces the two edges is the longer of them, flag and all. A needle is a thin triangle
- * standing on those two, and when it goes the long side is what the piece is actually bounded
- * by — on the reported piece a silhouette edge of 679px against a chord of 360px, so the result
- * is silhouette and no gap opens along it. Taking the chord's flag instead would pull the
- * piece back from an outline it is supposed to sit on.
+ * The edge that replaces the two is a chord if either of them was. This was the longer edge's
+ * flag at first, on the reasoning that the long side is what the piece is really bounded by, and
+ * that was wrong in the one way that matters: the piece on the far side of a chord still carries
+ * its own flag, so dropping this one left `openEdges` pulling back from one side only and the
+ * seam came out at about half width — 10.4px against a 17.6px slice on `portraitPair`. `tidy`
+ * below refuses to merge two edges that disagree for exactly this reason; here refusing is not
+ * available, because the needle that prompted all this stands on a silhouette and a chord that
+ * disagree, so the flags are combined instead. The cost is that the silhouette part of the new
+ * edge retreats too, by half a slice, which makes the shape a few pixels smaller and is not
+ * visible. A half-width seam is.
+ *
+ * Only a corner that turns the way the ring does. `corner` measures an angle without a sign, so
+ * a reflex corner of 355 degrees reads the same as a spike of 5 — and removing that one fills a
+ * notch in rather than shaving a spike off, growing the piece outside its own outline. Nothing
+ * `carve` emits today is anywhere near it, the sharpest reflex across the fixtures being 117
+ * degrees, so this is a guard against a shape that has not turned up rather than a fix.
  *
  * Never below a triangle, and one corner at a time: taking a needle off can leave the corner
  * beside it sharper than it was.
@@ -680,10 +691,16 @@ export function trimNeedles({points, cuts}) {
   let c = cuts;
   for (let guard = p.length; guard > 0 && p.length > 3; guard--) {
     const n = p.length;
+    const turn = winding(p);
     let at = -1;
     let sharpest = MIN_CORNER;
     for (let i = 0; i < n; i++) {
-      const angle = corner(p[(i - 1 + n) % n], p[i], p[(i + 1) % n]);
+      const a = p[(i - 1 + n) % n];
+      const b = p[i];
+      const c2 = p[(i + 1) % n];
+      // Convex, the way this ring runs. A reflex corner is a notch, not a needle.
+      if (side(a, b, c2) * turn <= 0) continue;
+      const angle = corner(a, b, c2);
       if (angle < sharpest) {
         sharpest = angle;
         at = i;
@@ -691,8 +708,7 @@ export function trimNeedles({points, cuts}) {
     }
     if (at < 0) break;
     const prev = (at - 1 + n) % n;
-    const span = (i) => Math.hypot(p[(i + 1) % n][0] - p[i][0], p[(i + 1) % n][1] - p[i][1]);
-    const flag = span(prev) >= span(at) ? c[prev] : c[at];
+    const flag = c[prev] || c[at];
     p = p.filter((_, i) => i !== at);
     c = c.filter((_, i) => i !== at);
     // Dropping the first corner shifts every index down, so the edge that was `prev` — the last

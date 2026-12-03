@@ -427,15 +427,14 @@ export function separate(
           // so the choice is made by trying, with `commit`'s own test as the judge. A crossing
           // offers one edge, the one the wedge stands in front of, and that is not a guess.
           let got = "no edge the wedge stands in front of";
-          // The nearest edge's refusal, not the last fallback's: the note is read to find out
-          // why the pair did not come apart, and the nearest edge is the one that answers that.
-          let nearest = null;
           for (const edge of option ? (option.edges ?? [option.edge]) : []) {
             got = commit(which, edge, option.distance, against, budget(option.distance));
             if (got === true) return true;
-            if (nearest === null) nearest = got;
           }
-          const edgeSaid = nearest ?? got;
+          // Whatever the last edge tried said. A note is only ever written for a crossing, and a
+          // crossing offers the single edge the wedge stands in front of, so there is only one
+          // answer to report here — the tied-edge list above belongs to the other branch.
+          const edgeSaid = got;
           if (crossing) {
             got = tuck(which, against);
             if (got === true) return true;
