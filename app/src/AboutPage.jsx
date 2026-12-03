@@ -101,80 +101,37 @@ function Flat({shapes}) {
   );
 }
 
-// Six cards, each a title, a picture and two or three sentences. The pipeline has more stages
-// than this and the dev page shows all of them; a visitor wants the shape of the idea, so the
-// choice of corners is merged into the shuffle that follows it.
+// Six cards, each a title and a picture, and nothing else. The pipeline has more stages than
+// this and the dev page shows all of them; a visitor wants the shape of the idea, so the choice
+// of corners is merged into the shuffle that follows it.
 //
-// The captions are deliberately short, and nothing is appended under the grid to make up for
-// it. Two notes lived there — one on privacy, one on determinism — and they restated what the
-// first and last captions already say, at the price of a wall of text under six pictures.
+// No captions, by the same argument that took the two notes out from under the grid: the six
+// pictures are the explanation and a title is enough to say which stage each one is. Prose
+// beside them was read instead of them.
 const STEPS = [
   {
     title: "A photograph goes in",
     art: <img className="step__art" src={photo} alt="" />,
-    body: (
-      <p>
-        Two neural networks look at the picture in your browser: one finds the face, the other
-        labels every pixel. Nothing is uploaded — the photograph is measured where it sits and
-        thrown away.
-      </p>
-    ),
   },
   {
     title: "Every pixel gets a label",
     art: <Segmentation masks={steps.masks} />,
-    body: (
-      <p>
-        Hair, neck, clothing, glasses, background. What survives is the edge of each label —
-        {" "}{steps.counts.coordinates.toLocaleString("en-US")} coordinates and no pixels. The
-        face is a hole, and stays one.
-      </p>
-    ),
   },
   {
     title: "Each region breaks into lobes",
     art: <Outlines shapes={steps.lobes} width={5} />,
-    body: (
-      <p>
-        A head of hair is one region but rarely one shape: it falls both sides of a face, around
-        a collar, behind an ear. Regions are cut along their own dents until each part is close
-        to convex. The {steps.counts.traced} traced here become {steps.counts.tracedLobes} lobes.
-      </p>
-    ),
   },
   {
     title: "Each lobe becomes a few corners",
     art: <Outlines shapes={steps.shapes} width={6} />,
-    body: (
-      <p>
-        Hundreds of traced points are redrawn with three or four, chosen for how much of the lobe
-        they cover rather than how closely they follow it. Then the shapes give way to one another
-        until a seam opens between neighbours, and {steps.lobes.length} lobes end as
-        {" "}{steps.shapes.length} shapes.
-      </p>
-    ),
   },
   {
     title: "Every shape is cut into pieces",
     art: <Flat shapes={steps.pieces} />,
-    body: (
-      <p>
-        Each shape is carved into triangles and four-sided pieces with a gap along every cut, so
-        the paper shows through the face rather than only around it. One colour here, because
-        colour is not one of the things the library returns.
-      </p>
-    ),
   },
   {
     title: "And then it is painted",
     art: <Watercolor card={steps} id="about" className="step__art" fit="xMidYMid meet" />,
-    body: (
-      <p>
-        The washes, the grain and the colours are this page's doing, not the library's — it
-        returns {steps.pieces.length} pieces of geometry and nothing else. The same pieces would
-        take ink, embroidery or a plotter just as well.
-      </p>
-    ),
   },
 ];
 
@@ -203,7 +160,6 @@ export default function AboutPage() {
                   {step.title}
                 </h2>
                 <div className="step__frame">{step.art}</div>
-                <div className="step__text">{step.body}</div>
               </li>
             ))}
           </ol>

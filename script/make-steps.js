@@ -101,8 +101,9 @@ const record = toRecord({
   outlines: null,
 });
 
-// Counted here rather than written into the page's prose, because prose drifts and this does
-// not: a different fixture, or a change below the line, rewrites these numbers with the picture.
+// Reported on the command line, not shipped. These were read by the page's captions until the
+// captions went; they are kept because they are what tells you at a glance whether a rebake
+// moved anything, and that is worth a line of output even though no byte of it reaches the app.
 // `traced` is the regions that are actually cut up — the eyes, noses and mouths arrive as
 // themselves and pass through as one lobe each, so counting them would overstate the splitting.
 const body = stages.lobes.filter((lobe) => !lobe.feature);
@@ -131,7 +132,6 @@ const steps = {
   fixture: name,
   width: record.width,
   height: record.height,
-  counts,
   // Named for what the step shows, not for the stage it came from: `placements` and `shapes` are
   // two stages of one idea on this page — a lobe becomes a few corners, and then those corners
   // give way to open a seam — and the page merges them into one picture.

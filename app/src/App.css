@@ -670,17 +670,6 @@
   min-width: 1.1rem;
 }
 
-.step__text {
-  margin-top: auto;
-}
-
-.step__text p {
-  margin: 0;
-  font-size: 0.92rem;
-  line-height: 1.55;
-  color: var(--muted);
-}
-
 .about__footer {
   margin: 3rem 0 0;
   padding-top: 1.25rem;
