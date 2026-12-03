@@ -49,15 +49,6 @@
     select.disabled = false;
   }
 
-  // The entries, in the order they should be read: whatever the category gave, then the
-  // resolved reports after it.
-  //
-  // `value` stays the bare case name even where the label does not, because `?name=` is built
-  // from it — script/shoot.js makes those addresses and so does every link anybody saved, and
-  // a value of "[resolved] <id>" would break all of them.
-  //
-  // Called again after a toggle rather than refetching: the flag is on the case, so the entry
-  // relabels and moves without another round trip to the table.
   // What an entry reads as. The name itself for a pipeline case or a report somebody sent, with
   // tags in front for anything that is not simply that: `[resolved]` for one dealt with,
   // `[copied]` for a gallery portrait copied into the queue rather than reported by anybody.
@@ -71,6 +62,11 @@
     return [...tags.filter(Boolean), key].join(" ");
   }
 
+  // The entries, in the order they should be read: whatever the category gave, then the
+  // resolved reports after it.
+  //
+  // Called again after a toggle rather than refetching: the flags are on the cases, so an entry
+  // relabels and moves without another round trip to the table.
   function options() {
     const chosen = select.value;
     // A stable sort, which `Array.prototype.sort` is required to be — so within each half the
@@ -148,6 +144,12 @@
       current.resolved = await setResolved(name, next);
       options();
       resolvable();
+      // Drawn again, because the caption under the panels says when a report was resolved and is
+      // part of the case rather than part of the menu. Without this the label above says
+      // `[resolved]` while the line below it still describes the report as open, until something
+      // else happens to redraw it. It costs the case's outlines a second time, which is what
+      // arrowing to the next case and back costs anyway.
+      await render();
       say(current.resolved ? "resolved" : "reopened");
     } catch (error) {
       say(`${next ? "resolve" : "reopen"} failed: ${error.message}`);
@@ -163,6 +165,9 @@
   // is not a style preference: script/shoot.js screenshots `page.locator("div").nth(1)`, the
   // second div in the whole document, so a wrapper anywhere above the panels steals the target
   // and every screenshot becomes a picture of the toolbar.
+  // Set while a copy or a delete is in flight, so `copyable()` leaves the buttons alone.
+  let busy = false;
+
   const address = document.createElement("input");
   address.placeholder = "https://facet.bairui.dev/facet/…";
   address.size = 30;
@@ -176,6 +181,7 @@
   const copy = document.createElement("button");
   copy.textContent = "Copy";
   copy.onclick = async () => {
+    busy = true;
     copy.disabled = true;
     say("copying…");
     try {
@@ -193,6 +199,7 @@
     } catch (error) {
       say(`copy failed: ${error.message}`);
     } finally {
+      busy = false;
       copyable();
     }
   };
@@ -203,6 +210,7 @@
   const remove = document.createElement("button");
   remove.textContent = "Delete";
   remove.onclick = async () => {
+    busy = true;
     const name = select.value;
     remove.disabled = true;
     say("deleting…");
@@ -213,6 +221,8 @@
       say(`deleted ${name}`);
     } catch (error) {
       say(`delete failed: ${error.message}`);
+    } finally {
+      busy = false;
       copyable();
     }
   };
@@ -221,6 +231,11 @@
   // Only the fetched reports can be copied into or deleted from. Under `test` both could only
   // ever fail, so they are hidden there, the same way Resolve is.
   function copyable() {
+    // Not while one is in flight. This runs on every selection change, and changing the menu
+    // mid-write would otherwise light the button back up with the address still in the box —
+    // and a second Copy can insert the same portrait twice, because the duplicate check is a
+    // read before a write with no unique constraint under it.
+    if (busy) return;
     const can = group.value === "looks off";
     address.hidden = copy.hidden = !can;
     copy.disabled = !can;

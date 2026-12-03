@@ -17,8 +17,7 @@
 // A report carries the traced outlines and whatever its sender typed. Not the photograph: the
 // camera frame is measured and discarded in the browser and was never sent. Not the
 // landmarks either. `faceShapes` replays the outlines to exactly the picture complained about.
-import {recordColumns, validateRecord} from "../../app/src/lib/record.js";
-import {copiedFrom, copiedNote, facetId} from "../../shared/reports.js";
+import {facetId} from "../../shared/reports.js";
 import {el, replayPanels} from "./replay.js";
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -45,7 +44,7 @@ async function query(path, options) {
 // The columns the menu needs, which is everything except the large half. Named once because the
 // list query and the insert both have to come back in the same shape — a row from one is turned
 // into a case by the same function as a row from the other.
-const LIST = "id,created_at,width,height,options,note,resolved_at";
+const LIST = "id,created_at,width,height,options,note,resolved_at,copied_from";
 
 // One report, drawn. The outlines are fetched here rather than with the list: they are the
 // large half, around eighty kilobytes a row, and a menu of twenty would be two megabytes
@@ -68,9 +67,15 @@ function reportCase(row) {
   // case rather than a second lookup: the page already holds these and the table is one round
   // trip away.
   fn.resolved = Boolean(row.resolved_at);
-  // The gallery row this was copied from, or null for a report somebody actually sent. The page
-  // offers Delete on the first kind and not the second.
-  fn.copiedFrom = copiedFrom(row.note);
+  // The row itself, so `setResolved` can write the new timestamp back onto the object this
+  // closure reads. Without it the caption keeps whatever was true when the page loaded and
+  // contradicts the menu beside it the next time the case is drawn.
+  fn.row = row;
+  // The gallery row this was copied from, or null for a report somebody actually sent. A column
+  // and not a marker read out of the note: `note` is free text a stranger types and this table
+  // is served to anyone holding the anon key, so a note can claim anything. The page offers
+  // Delete on the first kind only, and the endpoint checks the same column again.
+  fn.copiedFrom = row.copied_from ?? null;
   return fn;
 }
 
@@ -81,58 +86,25 @@ function reportCase(row) {
  * press "Looks off?" in the app — so a portrait in the gallery that is visibly wrong could not
  * be put beside the reports of the same fault. This is that way in: paste its address.
  *
- * Done with the anon key, from here, because that is already a public operation: the app's own
- * report button inserts into this table from a stranger's browser. What it must not do is use
- * the app's Supabase client, which attaches `x-browser-id` to every request — `reports` has no
- * such column on purpose, and stamping this machine's id onto a row would be the one thing
- * app/supabase/reports.sql sets out to prevent.
+ * The insert happens on the dev server rather than here, and the reason is one column. A copy
+ * carries `copied_from`, which is what tells it apart from a report somebody sent, and which the
+ * Delete button acts on — so the insert policy forbids anon from setting it, and the only place
+ * that can is the side holding the service key. Sending the whole insert there rather than just
+ * that field means the page says *which portrait* and the server reads it: nothing about the row
+ * is taken on the page's word.
  *
- * The write cannot be taken back from a browser: `anon` holds no delete on `reports`, because a
- * report somebody sent should stay sent. So the order below matters — the address is parsed and
- * the portrait is found and checked before anything is inserted. Removing a copy afterwards is
- * `deleteReport`, which goes through the dev server and refuses anything but a copy.
+ * All this page does is turn a pasted address into an id.
  *
  * @returns the id of the new report
  */
 export async function copyFacet(input) {
-  if (!url || !key) throw new Error("VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY were not found");
+  // Parsed here so a mistyped address is refused on the page, before anything is asked of the
+  // network — and so the dev server is handed an id rather than somebody's pasted text.
   const id = facetId(input);
   if (!id) throw new Error(`not a gallery address: ${JSON.stringify((input ?? "").trim().slice(0, 60))}`);
-
-  // Already here? Asked of the table rather than of the menu, which only knows what it fetched
-  // when the page loaded — and another browser may have copied one since.
-  //
-  // The query narrows by the id and `copiedFrom` decides, rather than the pattern trying to spell
-  // the whole note: a stranger who pasted their own gallery link into the report box would match
-  // the first and not the second, so a real report cannot block a copy of that portrait. It also
-  // means the note's wording lives in one place and this does not break when it changes.
-  const seen = (await query(`reports?select=id,note&note=ilike.*${id}*`)).find((r) => copiedFrom(r.note) === id);
-  if (seen) throw new Error(`already copied, as report ${seen.id}`);
-
-  // The eight columns `recordColumns` returns, named rather than `*`: the two tables differ, and
-  // asking for everything would fetch `browser_id` into a page that has no business holding it.
-  const [row] = await query(`facets?select=version,width,height,inset,seed,options,pieces,outlines&id=eq.${id}`);
-  if (!row) throw new Error(`no portrait ${id} in the gallery — a report id will not do`);
-
-  // The readable version of the constraints on the way in. Postgres would refuse the same row,
-  // by constraint name, after the bytes had been sent.
-  const wrong = validateRecord(row);
-  if (wrong) throw new Error(wrong);
-
-  // `recordColumns` is the only place the column list is spelled, which is what keeps
-  // `browser_id` and `palette_domain` out of this: the first must not travel, and the second is
-  // not a column here at all — `replayPanels` recomputes it from the outlines.
-  //
-  // `select` on the insert as well as `return=representation`, or the row comes back with the
-  // ninety kilobytes of outlines it was just handed.
-  const [made] = await query(`reports?select=${LIST}`, {
-    method: "POST",
-    headers: {"content-type": "application/json", Prefer: "return=representation"},
-    body: JSON.stringify({...recordColumns(row), note: copiedNote(id)}),
-  });
-  if (!made) throw new Error("the report was not written");
-  await remember(made);
-  return made.id;
+  const {row} = await post("/report/copy", {facet: id});
+  await remember(row);
+  return row.id;
 }
 
 /**
@@ -147,7 +119,12 @@ export async function deleteReport(id) {
   await post("/report/delete", {id});
   if (!loaded) return;
   const cases = await loaded.catch(() => null);
-  if (cases) delete cases[id];
+  if (!cases) return;
+  delete cases[id];
+  // That was the last one. An empty object is not a menu — the page would offer nothing and
+  // then say "no case named (none)", which reads as a broken page rather than an empty table.
+  // The same card `load()` would have built is put back instead.
+  if (!Object.keys(cases).length) cases.noReports = explain(["The reports table is empty."]);
 }
 
 // Puts a row the table has just accepted into the menu, without going back to the table for a
@@ -183,6 +160,15 @@ async function remember(row) {
  */
 export async function setResolved(id, resolved) {
   const answer = await post("/report/resolve", {id, resolved});
+  // What the table now says, written back onto the case and onto the row its panels read. Taken
+  // from the answer rather than from what was asked for, and done here rather than in the page,
+  // so the menu's label and the caption under the panels cannot disagree.
+  const cases = loaded ? await loaded.catch(() => null) : null;
+  const found = cases?.[id];
+  if (found) {
+    found.resolved = Boolean(answer.resolved);
+    if (found.row) found.row.resolved_at = answer.resolvedAt ?? null;
+  }
   return answer.resolved;
 }
 

@@ -41,7 +41,8 @@ async function query(search) {
 
 // The list never asks for `outlines`. It is the large half — a hundred kilobytes a row — and
 // Postgres keeps it compressed out of line, so a column nobody selects costs this query
-// nothing. `save` is the one command that pays for it.
+// nothing. Nothing here asks for it at all — the dev page fetches the outlines itself, one
+// report at a time, when a case is opened.
 const columns = "id,created_at,width,height,note,pieces,resolved_at";
 
 const [command = "list"] = process.argv.slice(2);

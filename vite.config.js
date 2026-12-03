@@ -1,7 +1,8 @@
 import {mkdirSync, writeFileSync} from "node:fs";
 import {join, resolve} from "node:path";
 import {defineConfig, loadEnv} from "vite";
-import {COPIED, UUID} from "./shared/reports.js";
+import {recordColumns, validateRecord} from "./app/src/lib/record.js";
+import {copiedNote, UUID} from "./shared/reports.js";
 
 const FIXTURES = resolve(import.meta.dirname, "test/fixtures");
 
@@ -104,10 +105,14 @@ function credentials(server) {
 
 // An id from a page, about to be pasted into a URL. Checked rather than trusted, and against
 // the shape of a uuid rather than merely escaped.
-function reportId(id) {
-  if (!UUID.test(id ?? "")) throw new Error(`not a report id: ${JSON.stringify(id)}`);
+function reportId(id, what = "report id") {
+  if (!UUID.test(id ?? "")) throw new Error(`not a ${what}: ${JSON.stringify(id)}`);
   return id;
 }
+
+// The columns the dev page's menu needs: everything but the large half. Spelled here as well as
+// in looksoff.js because a copied row has to come back in the shape the list query returns.
+const LIST = "id,created_at,width,height,options,note,resolved_at,copied_from";
 
 async function ask(url, path, options) {
   const answer = await fetch(`${url}/rest/v1/${path}`, options);
@@ -135,6 +140,57 @@ function resolveReport() {
   };
 }
 
+// Lets the Copy button on the dev page put a gallery portrait into the reports queue.
+//
+// The insert itself needs no privilege a browser lacks — `reports` grants anon insert, which is
+// how the app's own report button works. One column does: `copied_from`, which says this row was
+// copied rather than sent, and which the Delete button below acts on. The insert policy forbids
+// anon from setting it at all (see app/supabase/reports.sql), so the claim can only be made from
+// here, with the service key, and a stranger cannot dress a real report up as a copy.
+//
+// Which is why the whole copy moved server-side rather than only the one field: the page says
+// *which gallery portrait*, and this reads that portrait itself and writes what it found. The
+// page is not trusted with the contents, only with the id.
+function copyFacet() {
+  return {
+    name: "copy-facet",
+    configureServer: endpoint("/report/copy", async ({facet}, server) => {
+      const {url, headers} = credentials(server);
+      const id = reportId(facet, "gallery id");
+
+      // Already copied? Exact now that it is a column, where matching on note text was a guess.
+      const [seen] = await ask(url, `reports?select=id&copied_from=eq.${id}&limit=1`, {headers});
+      if (seen) throw new Error(`already copied, as report ${seen.id}`);
+
+      // The eight columns `recordColumns` returns, named rather than `*`: `browser_id` must not
+      // travel into a report and `palette_domain` is not a column there at all.
+      const [row] = await ask(
+        url,
+        `facets?select=version,width,height,inset,seed,options,pieces,outlines&id=eq.${id}`,
+        {headers},
+      );
+      if (!row) throw new Error(`no portrait ${id} in the gallery — a report id will not do`);
+
+      // The readable version of the constraints. Postgres would refuse the same row by
+      // constraint name after the bytes had crossed the wire.
+      const wrong = validateRecord(row);
+      if (wrong) throw new Error(wrong);
+
+      // `recordColumns` is the only place the column list is spelled, which is what keeps
+      // `browser_id` out of a copy. `select` on the insert as well as `return=representation`,
+      // or the new row comes back carrying the ninety kilobytes it was just handed.
+      const [made] = await ask(url, `reports?select=${LIST}`, {
+        method: "POST",
+        headers: {...headers, Prefer: "return=representation"},
+        body: JSON.stringify({...recordColumns(row), note: copiedNote(id), copied_from: id}),
+      });
+      if (!made) throw new Error("the report was not written");
+      console.log(`copied gallery portrait ${id} as report ${made.id}`);
+      return {row: made};
+    }),
+  };
+}
+
 // Lets the Delete button on the dev page remove a report — and only one the dev page put there.
 //
 // Copying a gallery portrait in is the first way a report can be created by accident: paste the
@@ -151,13 +207,16 @@ function deleteReport() {
     name: "delete-report",
     configureServer: endpoint("/report/delete", async ({id}, server) => {
       const {url, headers} = credentials(server);
-      // Read before deleting, so the decision is made on what the row actually says rather than
-      // on what the page claimed about it.
-      const [row] = await ask(url, `reports?select=id,note&id=eq.${reportId(id)}`, {headers});
+      // Read before deleting, so the decision rests on what the row says rather than on what the
+      // page claimed about it — and on `copied_from`, which no browser can set, rather than on
+      // the note, which is free text a stranger types and this table serves to anybody.
+      const [row] = await ask(url, `reports?select=id,copied_from&id=eq.${reportId(id)}`, {headers});
       if (!row) throw new Error(`no report ${id}`);
-      if (!row.note?.startsWith(COPIED))
+      if (!row.copied_from)
         throw new Error(`report ${id} was sent by somebody, not copied from the gallery — it stays`);
-      const gone = await ask(url, `reports?id=eq.${id}`, {
+      // `select=id` as well as `return=representation`: without it the deleted row comes back
+      // whole, which is up to two megabytes of outlines fetched to look at one length.
+      const gone = await ask(url, `reports?select=id&id=eq.${id}`, {
         method: "DELETE",
         headers: {...headers, Prefer: "return=representation"},
       });
@@ -177,5 +236,5 @@ export default defineConfig({
   // Only VITE_-prefixed names reach the browser, which is the two the app already publishes in
   // its own bundle: the project URL and the anon key.
   envDir: resolve(import.meta.dirname, "app"),
-  plugins: [saveFixture(), resolveReport(), deleteReport()],
+  plugins: [saveFixture(), resolveReport(), copyFacet(), deleteReport()],
 });
