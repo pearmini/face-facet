@@ -1,6 +1,6 @@
 <script type="module">
   import {categories, categoryOf} from "./cases/index.js";
-  import {setResolved} from "./cases/looksoff.js";
+  import {copyFacet, deleteReport, setResolved} from "./cases/looksoff.js";
   import {fixtureFiles} from "./fixture.js";
 
   // The panels are laid out against the window width, so the page gives them all of it.
@@ -58,6 +58,19 @@
   //
   // Called again after a toggle rather than refetching: the flag is on the case, so the entry
   // relabels and moves without another round trip to the table.
+  // What an entry reads as. The name itself for a pipeline case or a report somebody sent, with
+  // tags in front for anything that is not simply that: `[resolved]` for one dealt with,
+  // `[copied]` for a gallery portrait copied into the queue rather than reported by anybody.
+  //
+  // Tags and not a different `value`: `?name=` is built from the value, and script/shoot.js makes
+  // those addresses, so the value stays the bare name however the label reads. Both tags can
+  // apply at once — a copy can be dealt with like anything else — and resolved comes first
+  // because that is the one that also moves the entry.
+  function label(key) {
+    const tags = [cases[key].resolved && "[resolved]", cases[key].copiedFrom && "[copied]"];
+    return [...tags.filter(Boolean), key].join(" ");
+  }
+
   function options() {
     const chosen = select.value;
     // A stable sort, which `Array.prototype.sort` is required to be — so within each half the
@@ -70,7 +83,7 @@
     for (const key of keys) {
       const option = document.createElement("option");
       option.value = key;
-      option.textContent = cases[key].resolved ? `[resolved] ${key}` : key;
+      option.textContent = label(key);
       select.append(option);
     }
     // Put the selection back. Rebuilding the list drops it, and the case on screen has not
@@ -143,6 +156,82 @@
   };
   tool.append(resolve);
 
+  // Copies a gallery portrait into the reports table, so it can be looked at beside the reports
+  // of the same fault.
+  //
+  // An input and a button, both appended straight to the toolbar. Not wrapped in a div, and this
+  // is not a style preference: script/shoot.js screenshots `page.locator("div").nth(1)`, the
+  // second div in the whole document, so a wrapper anywhere above the panels steals the target
+  // and every screenshot becomes a picture of the toolbar.
+  const address = document.createElement("input");
+  address.placeholder = "https://facet.bairui.dev/facet/…";
+  address.size = 30;
+  address.style.cssText = "font:12px ui-monospace,monospace;padding:0 0.4em";
+  address.title = "A gallery address, a ?name= link, or a bare id";
+  address.onkeydown = (event) => {
+    if (event.key === "Enter") copy.click();
+  };
+  tool.append(address);
+
+  const copy = document.createElement("button");
+  copy.textContent = "Copy";
+  copy.onclick = async () => {
+    copy.disabled = true;
+    say("copying…");
+    try {
+      const id = await copyFacet(address.value);
+      address.value = "";
+      // The category can change while the request is in flight, and `fill()` would then load
+      // `test`, where setting `value` to a report id empties the menu.
+      if (group.value === "looks off") {
+        await fill();
+        select.value = id;
+        update();
+      }
+      // After `update()`, which starts by clearing the status line.
+      say(`copied as ${id}`);
+    } catch (error) {
+      say(`copy failed: ${error.message}`);
+    } finally {
+      copyable();
+    }
+  };
+  tool.append(copy);
+
+  // Removes a copy. Offered only on a copy — the endpoint refuses anything else, and a button
+  // that is going to be refused should not be there to press.
+  const remove = document.createElement("button");
+  remove.textContent = "Delete";
+  remove.onclick = async () => {
+    const name = select.value;
+    remove.disabled = true;
+    say("deleting…");
+    try {
+      await deleteReport(name);
+      await fill();
+      update();
+      say(`deleted ${name}`);
+    } catch (error) {
+      say(`delete failed: ${error.message}`);
+      copyable();
+    }
+  };
+  tool.append(remove);
+
+  // Only the fetched reports can be copied into or deleted from. Under `test` both could only
+  // ever fail, so they are hidden there, the same way Resolve is.
+  function copyable() {
+    const can = group.value === "looks off";
+    address.hidden = copy.hidden = !can;
+    copy.disabled = !can;
+    copy.title = can ? "Copy that gallery portrait into the reports table" : "";
+    // A report somebody sent is not removable, here or anywhere: see app/supabase/reports.sql.
+    const mine = Boolean(cases[select.value]?.copiedFrom);
+    remove.hidden = !mine;
+    remove.disabled = !mine;
+    remove.title = mine ? "Remove this copy from the reports table" : "";
+  }
+
   // Only a report has anything to resolve. The three report fixtures under `test` look like
   // reports and are not — they are committed geometry with no row behind them — so this goes by
   // whether the case carries the flag rather than by whether it looks like one.
@@ -202,10 +291,14 @@
   if (initialName && Object.hasOwn(cases, initialName)) select.value = initialName;
   savable();
   resolvable();
+  copyable();
   render();
 
   document.onkeydown = (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    // Not while typing an address. Left and right move the caret through the text; before this
+    // they also stepped the case, so pasting a URL and correcting it changed what was on screen.
+    if (event.target === address) return;
     if (event.key === "ArrowLeft" && select.selectedIndex > 0) {
       select.selectedIndex--;
       update();
@@ -218,6 +311,7 @@
   function update() {
     savable();
     resolvable();
+    copyable();
     history.pushState(null, "", `?name=${select.value}`);
     render();
   }

@@ -1,6 +1,7 @@
 import {mkdirSync, writeFileSync} from "node:fs";
 import {join, resolve} from "node:path";
 import {defineConfig, loadEnv} from "vite";
+import {COPIED, UUID} from "./shared/reports.js";
 
 const FIXTURES = resolve(import.meta.dirname, "test/fixtures");
 
@@ -90,39 +91,79 @@ function saveFixture() {
 //
 // Only `resolved_at` is written, spelled out rather than taken from the body, so this endpoint
 // cannot be asked to rewrite a note or a set of outlines. It is triage and nothing else.
+// The project URL and the service key, read past the `VITE_` prefix — that prefix is exactly
+// what keeps the key out of the browser, so the server side has to ask for the whole env.
+function credentials(server) {
+  const env = loadEnv(server.config.mode, server.config.envDir, "");
+  const url = env.VITE_SUPABASE_URL;
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url) throw new Error("missing VITE_SUPABASE_URL in app/.env.local");
+  if (!key) throw new Error("this needs SUPABASE_SERVICE_ROLE_KEY in app/.env.local");
+  return {url, headers: {apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json"}};
+}
+
+// An id from a page, about to be pasted into a URL. Checked rather than trusted, and against
+// the shape of a uuid rather than merely escaped.
+function reportId(id) {
+  if (!UUID.test(id ?? "")) throw new Error(`not a report id: ${JSON.stringify(id)}`);
+  return id;
+}
+
+async function ask(url, path, options) {
+  const answer = await fetch(`${url}/rest/v1/${path}`, options);
+  if (!answer.ok) throw new Error(`${answer.status} ${await answer.text()}`);
+  return answer.json();
+}
+
 function resolveReport() {
   return {
     name: "resolve-report",
     configureServer: endpoint("/report/resolve", async ({id, resolved}, server) => {
-      // The whole env, not the VITE_ subset `import.meta.env` carries: that prefix is exactly
-      // what keeps the service key out of the browser, so it has to be read past it here.
-      const env = loadEnv(server.config.mode, server.config.envDir, "");
-      const url = env.VITE_SUPABASE_URL;
-      const key = env.SUPABASE_SERVICE_ROLE_KEY;
-      if (!url) throw new Error("missing VITE_SUPABASE_URL in app/.env.local");
-      if (!key) throw new Error("resolving needs SUPABASE_SERVICE_ROLE_KEY in app/.env.local");
-      // An id from a page, about to be pasted into a URL. Checked rather than trusted, and
-      // against the shape of a uuid rather than merely escaped.
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? ""))
-        throw new Error(`not a report id: ${JSON.stringify(id)}`);
+      const {url, headers} = credentials(server);
       const at = resolved ? new Date().toISOString() : null;
-      const answer = await fetch(`${url}/rest/v1/reports?id=eq.${id}`, {
-        method: "PATCH",
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
-          "content-type": "application/json",
-          Prefer: "return=representation",
-        },
-        body: JSON.stringify({resolved_at: at}),
-      });
-      if (!answer.ok) throw new Error(`${answer.status} ${await answer.text()}`);
       // `return=representation` so a row that matched nothing is caught here rather than
       // reported as a success the page then draws as resolved.
-      const [row] = await answer.json();
+      const [row] = await ask(url, `reports?id=eq.${reportId(id)}`, {
+        method: "PATCH",
+        headers: {...headers, Prefer: "return=representation"},
+        body: JSON.stringify({resolved_at: at}),
+      });
       if (!row) throw new Error(`no report ${id}`);
       console.log(`${resolved ? "resolved" : "reopened"} report ${id}`);
       return {resolved: Boolean(row.resolved_at), resolvedAt: row.resolved_at};
+    }),
+  };
+}
+
+// Lets the Delete button on the dev page remove a report — and only one the dev page put there.
+//
+// Copying a gallery portrait in is the first way a report can be created by accident: paste the
+// wrong id and it is a row in the table. `anon` holds no delete on `reports`, deliberately,
+// because a report somebody sent should stay sent, and that is not a rule worth relaxing for the
+// convenience of undoing a typo.
+//
+// So this deletes with the service key and refuses on the note. A row whose note does not begin
+// with the copied marker is somebody's own complaint and is not removable here, whatever is
+// asked. That guard is the only reason this endpoint is allowed to exist, and the marker lives
+// in shared/reports.js so the page that writes it and the server that checks it cannot drift.
+function deleteReport() {
+  return {
+    name: "delete-report",
+    configureServer: endpoint("/report/delete", async ({id}, server) => {
+      const {url, headers} = credentials(server);
+      // Read before deleting, so the decision is made on what the row actually says rather than
+      // on what the page claimed about it.
+      const [row] = await ask(url, `reports?select=id,note&id=eq.${reportId(id)}`, {headers});
+      if (!row) throw new Error(`no report ${id}`);
+      if (!row.note?.startsWith(COPIED))
+        throw new Error(`report ${id} was sent by somebody, not copied from the gallery — it stays`);
+      const gone = await ask(url, `reports?id=eq.${id}`, {
+        method: "DELETE",
+        headers: {...headers, Prefer: "return=representation"},
+      });
+      if (!gone.length) throw new Error(`report ${id} was not deleted`);
+      console.log(`deleted copied report ${id}`);
+      return {id};
     }),
   };
 }
@@ -136,5 +177,5 @@ export default defineConfig({
   // Only VITE_-prefixed names reach the browser, which is the two the app already publishes in
   // its own bundle: the project URL and the anon key.
   envDir: resolve(import.meta.dirname, "app"),
-  plugins: [saveFixture(), resolveReport()],
+  plugins: [saveFixture(), resolveReport(), deleteReport()],
 });
