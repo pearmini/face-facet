@@ -466,7 +466,7 @@ export function renderReport({width, height, shapes = [], placements = [], piece
   // Every piece as it is drawn, thinnest first, so a degenerate one can be matched to the
   // shape it came from and the whole decomposition replayed.
   lines.push(`all ${drawn.length} pieces as drawn (thinnest first):`);
-  pieces
+  drawn
     .map((piece) => ({piece, fat: fatness(piece.points)}))
     .sort((a, b) => a.fat - b.fat)
     .forEach(({piece, fat}) => {

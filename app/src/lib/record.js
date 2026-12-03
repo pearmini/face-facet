@@ -1,4 +1,10 @@
-import {DEFAULTS} from "face-facet";
+// Reached by path rather than through the package entry, where `DEFAULTS` is deliberately not
+// exported: it is the library's business, not a caller's. This app is not a caller — it lives in
+// the repo, as the line below and every script in script/ already assume. Copying the numbers
+// here instead would be worse than reaching for them: `changedOptions` compares against them, so
+// a drifted copy would record an option that is no longer a change, and `npm run rebake` would
+// inherit that silently.
+import {DEFAULTS} from "../../../src/shapes.js";
 import {domainOf} from "../../../shared/watercolor.js";
 
 const RECORD_VERSION = 1;

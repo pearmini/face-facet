@@ -1,4 +1,4 @@
-import {facet} from "../../src/index.js";
+import {facePieces, traceFace} from "../../src/index.js";
 import {replayPanels} from "./replay.js";
 import splitLens from "../fixtures/reportSplitLens.outline.json";
 import sliverLens from "../fixtures/reportSliverLens.outline.json";
@@ -16,8 +16,17 @@ import {
 function facetCase(file, options) {
   const run = async () => {
     const image = await loadImage(`./images/${file}`);
-    const {width, height, shapes, lobes, placements, pieces, contours, outlines, segmentation, landmarks, notes} =
-      await facet(image, options);
+    const traced = await traceFace(image, options);
+    const {width, height, outlines} = traced;
+    const {landmarks, segmentation} = traced.debug;
+    // No face is a case the page handles rather than an error: the Save button looks for
+    // `outlines` and says so. Without this the replay below would throw on a null instead.
+    if (!outlines) {
+      run.result = {width, height, outlines: null};
+      return compare([image]);
+    }
+    const {pieces, notes, stages} = facePieces(outlines, options);
+    const {shapes, lobes, placements, contours} = stages;
     // Kept on the case so the Save button can write a fixture without running the models a
     // second time: they are the slow part, and the result is already here.
     run.result = {width, height, shapes, lobes, placements, pieces, contours, outlines, landmarks, notes};

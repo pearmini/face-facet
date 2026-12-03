@@ -80,9 +80,12 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
   return fallback ?? simplifyTo(ring, ceiling);
 }
 
-// Every option the pipeline takes, with its default, in one place. `inset` is spent before
-// `facePieces` is reached — it is counted in mask pixels, so it belongs to the tracing — but
-// it is listed here with the rest so there is one place to read them from and one to change.
+// Every option `facePieces` takes, with its default, in one place.
+//
+// `inset` is not among them, and used not to be true of this list: it was listed here for the
+// sake of one place to read, but it is counted in mask pixels and spent during tracing, so
+// passing it to `facePieces` did nothing at all. It is an argument to `traceFace` now, which is
+// the only function that can act on it.
 export const DEFAULTS = {
   floor: 3,
   ceiling: 4,
@@ -98,7 +101,6 @@ export const DEFAULTS = {
   bulk: 0.05,
   trapezoids: 0.25,
   seed: 42,
-  inset: 0,
 };
 
 // Spreading the caller's options over the defaults is not the same as declaring the defaults in
@@ -138,9 +140,9 @@ export function withDefaults(options = {}) {
 // the same picture twice.
 //
 //
-// `traced` is what `traceRegions` hands back: the regions as plain geometry, carrying the size
-// of the image they were traced from. Nothing here touches a mask or a photograph, so the same
-// `traced` always gives the same picture, on any machine.
+// `traced` is what `traceFace` hands back as `outlines`: the regions as plain geometry,
+// carrying the size of the image they were traced from. Nothing here touches a mask or a
+// photograph, so the same `outlines` always gives the same picture, on any machine.
 export function facePieces(traced, options = {}) {
   const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, trapezoids, seed} =
     withDefaults(options);

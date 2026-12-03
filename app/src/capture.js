@@ -1,10 +1,10 @@
 // Getting a face into the library.
 //
-// `facet` takes an HTMLImageElement with a same-origin or blob src, or an HTMLCanvasElement, and
-// nothing else: a <video> carrying a camera stream has no `src` and throws, and so does an
-// ImageBitmap. A canvas satisfies all three things the pipeline asks of its input — MediaPipe's
-// `detect`, the segmenter's `RawImage.read`, and `facet`'s own `naturalWidth ?? width` — so both
-// paths here end at a canvas and the library never learns which one it came from.
+// `traceFace` takes an HTMLImageElement with a same-origin or blob src, or an HTMLCanvasElement,
+// and nothing else: a <video> carrying a camera stream has no `src` and throws, and so does an
+// ImageBitmap. A canvas satisfies all three things it asks of its input — MediaPipe's `detect`,
+// the segmenter's `RawImage.read`, and `traceFace`'s own `naturalWidth ?? width` — so both paths
+// here end at a canvas and the library never learns which one it came from.
 
 /** Front camera, and a frame big enough that the working size below is a reduction, not a stretch. */
 export const VIDEO_CONSTRAINTS = {
