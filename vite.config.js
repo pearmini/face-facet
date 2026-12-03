@@ -179,11 +179,24 @@ function copyFacet() {
       // `recordColumns` is the only place the column list is spelled, which is what keeps
       // `browser_id` out of a copy. `select` on the insert as well as `return=representation`,
       // or the new row comes back carrying the ninety kilobytes it was just handed.
-      const [made] = await ask(url, `reports?select=${LIST}`, {
-        method: "POST",
-        headers: {...headers, Prefer: "return=representation"},
-        body: JSON.stringify({...recordColumns(row), note: copiedNote(id), copied_from: id}),
-      });
+      //
+      // The check above and this insert are two round trips with a gap between them, so two
+      // copies of the same portrait started together both read nothing and both write. The
+      // `reports_copied_once` index refuses the second — see reports.sql — and this turns its
+      // `23505` back into the sentence the check would have given, so the race and the ordinary
+      // case read the same on the page. The check is the manners; the index is the lock.
+      let made;
+      try {
+        [made] = await ask(url, `reports?select=${LIST}`, {
+          method: "POST",
+          headers: {...headers, Prefer: "return=representation"},
+          body: JSON.stringify({...recordColumns(row), note: copiedNote(id), copied_from: id}),
+        });
+      } catch (error) {
+        if (!String(error.message).includes("23505")) throw error;
+        const [other] = await ask(url, `reports?select=id&copied_from=eq.${id}&limit=1`, {headers});
+        throw new Error(other ? `already copied, as report ${other.id}` : "already copied");
+      }
       if (!made) throw new Error("the report was not written");
       console.log(`copied gallery portrait ${id} as report ${made.id}`);
       return {row: made};

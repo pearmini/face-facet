@@ -65,6 +65,21 @@ alter table public.reports add column if not exists copied_from uuid;
 
 create index if not exists reports_created_idx on public.reports (created_at desc);
 
+-- One copy per gallery portrait, enforced where it cannot be raced.
+--
+-- `copyFacet` in vite.config.js asks whether a portrait has been copied and then inserts if it
+-- has not, which is two round trips with a gap in the middle: two copies of the same id started
+-- together both read nothing and both write. The check stays, because it is what produces the
+-- readable "already copied, as report <id>" instead of a constraint error, but the check is the
+-- manners and this is the lock.
+--
+-- Partial, because null is the normal case and the ordinary reports must stay free to be as
+-- many as people send. Postgres treats nulls as distinct in a unique index anyway, so the
+-- `where` is not strictly needed — it is here so the index holds only the handful of copied
+-- rows rather than an entry per report, and so the intent reads off the line.
+create unique index if not exists reports_copied_once on public.reports (copied_from)
+  where copied_from is not null;
+
 alter table public.reports enable row level security;
 
 -- The same two policies `facets` carries, minus the delete: there is no browser_id here to
