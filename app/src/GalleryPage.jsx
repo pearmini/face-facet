@@ -118,9 +118,8 @@ export default function GalleryPage() {
       <Bar
         right={
           <>
-            <Link className="bar__link bar__link--quiet" to="/about" aria-label="How it works">
-              <span className="bar__link-wide">How it works</span>
-              <span className="bar__link-tight">How</span>
+            <Link className="bar__link" to="/about">
+              About
             </Link>
             <Link className="bar__link" to="/">
               Back

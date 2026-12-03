@@ -588,7 +588,7 @@
  * side on a desktop, stacking under each other on a phone where side-by-side would leave both
  * too narrow to read. */
 .about {
-  max-width: 62rem;
+  max-width: 72rem;
   margin: 0 auto;
   padding-bottom: 1rem;
 }
@@ -607,32 +607,39 @@
   line-height: 1.55;
 }
 
+/* Three across and two down on a wide screen, which is the shape the whole pipeline fits in:
+   six steps is the first count that makes a rectangle, and a reader can hold six pictures at
+   once in a way they cannot hold six screens of scrolling. Each card is a title, a picture and
+   two or three sentences, in that order, so the eye can run along the titles alone. */
 .steps {
   list-style: none;
   margin: 2.25rem 0 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2.75rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
 }
 
 .step {
-  display: grid;
-  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
-  gap: 1.75rem;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1.3rem 1.3rem 1.5rem;
+  /* The card is the frame now, so the picture inside it carries no border of its own. */
+  background: var(--paper);
 }
 
-/* The frame is what makes five different kinds of picture — a photograph, two of line work, one
-   of flat colour and one painted — read as five of the same thing. */
+/* The picture keeps the photograph's own proportions in every card, so six different kinds of
+   picture — a photograph, a segmentation, two of line work, one of flat colour and one painted
+   — line up with each other and the difference between them is the only thing that moves. */
 .step__frame {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--paper);
   aspect-ratio: 900 / 735;
   display: grid;
   place-items: stretch;
+  overflow: hidden;
+  border-radius: 8px;
 }
 
 .step__art {
@@ -644,9 +651,9 @@
 
 .step__title {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1rem;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.35;
   display: flex;
   gap: 0.6rem;
   align-items: baseline;
@@ -657,23 +664,43 @@
 .step__number {
   flex: none;
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: var(--muted);
   min-width: 1.1rem;
 }
 
-.step__text p {
-  margin: 0.7rem 0 0;
-  line-height: 1.6;
-  max-width: 36rem;
+.step__text {
+  margin-top: auto;
 }
 
-/* The second paragraph of a step is usually the one that could be skipped — the privacy note,
-   the aside about two faces — so it is set quieter than the sentence that carries the step. */
-.step__aside {
+.step__text p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
   color: var(--muted);
-  font-size: 0.95rem;
+}
+
+/* What would not fit in a caption. Set as prose under the grid rather than squeezed into the
+   cards, because these two are the things a stranger most often wants at length and the six
+   captions are the things they want at a glance. */
+.about__notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 2.5rem;
+  margin-top: 2.5rem;
+}
+
+.about__note-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.about__notes p {
+  margin: 0;
+  line-height: 1.6;
+  color: var(--muted);
 }
 
 .about__footer {
@@ -689,47 +716,22 @@
   color: inherit;
 }
 
-@media (max-width: 46rem) {
-  .step {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-  }
+/* Two across, then one. The card's proportions are fixed by the picture inside it, so the
+   breakpoints are where three and then two of those stop being wide enough to read a caption
+   in rather than at any round number of pixels. */
+@media (max-width: 64rem) {
   .steps {
-    gap: 2.25rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-/* Beside the pill that is the page's actual destination, not another of it. Both as pills read
-   as a choice between two equal places, when one is where the app goes and the other is an
-   explanation you may never want. */
-.bar__link--quiet {
-  border-color: transparent;
-  color: var(--muted);
-  padding-inline: 0.5rem;
-}
-
-.bar__link--quiet:hover {
-  color: var(--ink);
-  background: none;
-}
-
-/* The bar is wordmark, two links and a mark; on a narrow phone that is more than fits, and the
-   explanation is the one that can wait until there is room for it. */
-/* Shortened rather than hidden. It was hidden here first, and that left the explanation
-   reachable only by typing the URL on a phone — which is the device a stranger is most likely
-   to arrive on, and a page nobody can find is worse than a cramped label. `display: none` takes the
-   wide span out of the accessibility tree as well as off the screen, so the link carries an
-   `aria-label` and reads as "How it works" at every width. */
-.bar__link-tight {
-  display: none;
-}
-
-@media (max-width: 26rem) {
-  .bar__link-wide {
-    display: none;
+@media (max-width: 42rem) {
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .bar__link-tight {
-    display: inline;
+  .about__notes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
   }
 }
