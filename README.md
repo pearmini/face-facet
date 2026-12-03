@@ -206,7 +206,7 @@ belongs to `traceFace`.
 
 | option   | default  | what gets dropped                                                                |
 | -------- | -------- | -------------------------------------------------------------------------------- |
-| `speck`  | `0.0015` | smallest a shape may be, as a fraction of the whole image                        |
+| `speck`  | `0.002`  | smallest a shape may be, as a fraction of the whole image                        |
 | `sliver` | `0.001`  | the same for a single piece, so a needle can be dropped without taking its shape |
 
 Measured on one portrait, so the scale of each is visible:

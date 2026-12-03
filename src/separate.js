@@ -176,16 +176,26 @@ function pointToSegment(p, a, b) {
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
 
-// The edge standing nearest to another shape, and how much room is left between them.
+// The edges standing nearest to another shape, and how much room is left between them.
 //
 // Two shapes that do not overlap can still be touching, and a seam that only opens where the
 // geometry collided leaves the rest of the picture looking welded together: a fall of hair
 // resting exactly against the nose never overlapped it, so nothing moved. Distance asks the
 // question overlap cannot.
+//
+// `edges` rather than one edge, because the nearest distance is very often a tie and the first
+// edge to reach it is not reliably the one facing the neighbour. A corner shared by both shapes
+// stands at distance zero from *both* of this shape's edges that meet there, and only one of
+// them points at the neighbour; insetting the other slides the shape along a wall it is already
+// flush with and buys nothing. `commit` catches that and refuses the move — but with a single
+// edge on offer there was nothing left to try, so the pair simply stayed welded.
+//
+// That is not an exotic case. Splitting a region into lobes leaves them sharing a whole border,
+// corners included, so every pair of lobes hit it: two falls of hair on a reported portrait were
+// drawn touching at exactly 0.00px with a seam of 25px asked for. Handing back every tied edge
+// lets the caller try them in turn and keep the first that actually buys clearance.
 function closest(points, other) {
-  let best = null;
-  for (let k = 0; k < points.length; k++) {
-    const a = points[k];
+  const measured = points.map((a, k) => {
     const b = points[(k + 1) % points.length];
     let distance = Infinity;
     for (let j = 0; j < other.length; j++) {
@@ -199,9 +209,20 @@ function closest(points, other) {
         pointToSegment(b, c, d),
       );
     }
-    if (!best || distance < best.distance) best = {edge: k, distance};
-  }
-  return best;
+    return {edge: k, distance};
+  });
+  if (!measured.length) return null;
+  const least = Math.min(...measured.map((d) => d.distance));
+  // Tied within the smallest move worth making: below that the two are the same approach seen
+  // from two edges, not two different approaches.
+  // Nearest first, so the edge this used to return on its own is still the one tried first and
+  // the rest are only fallbacks. Sorting on distance alone — rather than taking them in the
+  // order they were measured — is what keeps that true: a tie is within MIN_MOVE, not equal.
+  const edges = measured
+    .filter((d) => d.distance <= least + MIN_MOVE)
+    .sort((a, b) => a.distance - b.distance)
+    .map((d) => d.edge);
+  return {edge: edges[0], distance: least, edges};
 }
 
 // How two shapes stand to one another, as a single number that rises as they come apart:
@@ -384,9 +405,9 @@ export function separate(
           const a = closest(shapes[i], other.points);
           if (!a || a.distance >= gap) continue;
           const want = (gap - a.distance) * share;
-          mine = {edge: a.edge, distance: want};
+          mine = {edge: a.edge, edges: a.edges, distance: want};
           const b = other.movable ? closest(other.points, shapes[i]) : null;
-          theirs = b && {edge: b.edge, distance: want};
+          theirs = b && {edge: b.edge, edges: b.edges, distance: want};
         }
         crowded = true;
         // An edge standing too close to its neighbour may only ever give up the gap, and then
@@ -401,10 +422,15 @@ export function separate(
         // An edge first, since that is the move that keeps a straight side straight. A corner
         // only where the edge bought nothing, which is the overlap an edge cannot reach.
         const press = (which, option, against, label) => {
-          let got = option
-            ? commit(which, option.edge, option.distance, against, budget(option.distance))
-            : "no edge the wedge stands in front of";
-          if (got === true) return true;
+          // Every edge tied for nearest, in turn, keeping the first that buys clearance. Only
+          // one of them faces the neighbour and `closest` cannot tell which — see its note —
+          // so the choice is made by trying, with `commit`'s own test as the judge. A crossing
+          // offers one edge, the one the wedge stands in front of, and that is not a guess.
+          let got = "no edge the wedge stands in front of";
+          for (const edge of option ? (option.edges ?? [option.edge]) : []) {
+            got = commit(which, edge, option.distance, against, budget(option.distance));
+            if (got === true) return true;
+          }
           const edgeSaid = got;
           if (crossing) {
             got = tuck(which, against);
