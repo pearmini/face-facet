@@ -238,7 +238,7 @@ export function facePieces(traced, options = {}) {
       if (!rough.length) continue;
       // Each lobe stands on its own from here: a fall of hair is a plain shape even where the
       // head of hair it came from is not, so a handful of points describes it properly.
-      for (const lobe of decompose(rough, {solidity})) {
+      for (const lobe of decompose(rough, {solidity, hole: speck * width * height})) {
         if (lobe.length < 3) continue;
         parts.push({name, ring: lobe, area: polygonArea(lobe)});
       }

@@ -4,6 +4,8 @@ import splitLens from "../fixtures/reportSplitLens.outline.json";
 import sliverLens from "../fixtures/reportSliverLens.outline.json";
 import missingLens from "../fixtures/reportMissingLens.outline.json";
 import weldedHair from "../fixtures/reportWeldedHair.outline.json";
+import hairOverFace from "../fixtures/reportHairOverFace.outline.json";
+import coatOverNeck from "../fixtures/reportCoatOverNeck.outline.json";
 import {
   renderShapes,
   renderRough,
@@ -145,12 +147,13 @@ export const portraitVeil = facetCase("portraitVeil", "veil.png");
 // exercises those names end to end, from the landmarker through tracing to the palette.
 export const portraitPair = facetCase("portraitPair", "pair.jpg");
 
-// Four cases with no photograph behind them.
+// Six cases with no photograph behind them.
 //
 // They came from the "Looks off?" table rather than from a picture in test/images: each is
 // somebody's traced outlines, sent with a complaint, one of them reading in full "three
 // circles". Three of them were the same bug — the pipeline had no idea that a pair of glasses
-// has two lenses — and the fourth is a set of three faults in how a shape is cut up. They are
+// has two lenses — the fourth is a set of three faults in how a shape is cut up, and the last
+// two are both a hole filled in. They are
 // here, beside the portraits, because that is where a case gets looked at. The live reports are
 // still their own category; these are the ones that were fixed, kept so they cannot break again
 // quietly.
@@ -208,5 +211,33 @@ export const reportMissingLens = reportCase(
 export const reportWeldedHair = reportCase(
   weldedHair,
   "Two falls of hair drawn welded together with no seam, a stair-stepped five-sided cloth piece at 5% of the picture, and a horn off the side of the neck.",
+);
+
+// The two cases where a region wrapped round something and the hole was filled in. `decompose`
+// measured a hollow region on the area its rings enclose and then handed back the outer ring
+// alone, so the shape it returned was solid — a lobe that claimed ground the region did not
+// have. Both of these are that one line, and they fail differently enough to be worth keeping
+// apart.
+//
+// Hair down both sides closing under the chin makes the face a hole. A head of hair's outer
+// silhouette is nearly convex, so the horseshoe passed the solidity test on its net area at
+// 0.721 and came back solid: one lobe at a third of the picture, drawn as a single five-point
+// polygon over the face and cut into two pieces. Fixing the guard was not enough on its own,
+// because a horseshoe scores 0.688 and the merge was still happy to build one, and no cover of
+// four corners can go round a face without crossing it. So a merge is also refused when more
+// than a quarter of the lobe is hole.
+export const reportHairOverFace = reportCase(
+  hairOverFace,
+  "Hair falling down both sides was drawn as one shape straight over the face, which is what filling in the face-shaped hole leaves behind.",
+);
+
+// The same line, on a coat, and the one that shows how little it takes. The hole here is
+// 1038px2 against a floor of 1036.8 — caught by a fifth of a thousandth of the picture — and
+// filling it moved 4599px2 of coat onto the neck, four times the hole itself, because a filled
+// hole changes the lobe's convexity and so every decision after it. Kept as the reminder that
+// the floor is a setting and not a bound.
+export const reportCoatOverNeck = reportCase(
+  coatOverNeck,
+  "A coat and a neck drawn overlapping, from a hole in the coat barely above the floor that may be filled in.",
 );
 
