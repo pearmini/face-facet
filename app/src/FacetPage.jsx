@@ -26,7 +26,7 @@ export default function FacetPage() {
       // carry its outlines, so that one is replayed properly.
       const example = examples.find((e) => e.name === id);
       if (example) {
-        setFacet({...example, triangles: example.pieces});
+        setFacet(example);
         return;
       }
       try {
@@ -37,7 +37,7 @@ export default function FacetPage() {
           return;
         }
         const {pieces} = facePieces(row.outlines, row.options ?? {});
-        setFacet({...row, triangles: pieces});
+        setFacet({...row, pieces});
       } catch (e) {
         if (!cancelled) setError(e.message);
       }
@@ -62,7 +62,7 @@ export default function FacetPage() {
           {!facet && !error && <p className="hint">Loading…</p>}
           {facet && (
             <PortraitView
-              triangles={facet.triangles}
+              pieces={facet.pieces}
               width={facet.width}
               height={facet.height}
               paletteDomain={facet.paletteDomain}

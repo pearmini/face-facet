@@ -121,7 +121,7 @@ function snapOut(rect, scale) {
 
 // The point the piece turns about and travels to.
 //
-// The area centroid, not the middle of the bounding box. Pieces are triangles and quads and some
+// The area centroid, not the middle of the bounding box. Pieces are triangles and trapezoids and some
 // of them are thin, and a thin triangle's bbox centre can sit outside the triangle — spinning
 // about a point you are not standing on reads as being swung on a rope rather than tumbling.
 function anchorOf(shape) {

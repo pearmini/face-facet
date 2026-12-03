@@ -141,7 +141,7 @@ export default function App() {
       setResult({
         width: traced.width,
         height: traced.height,
-        triangles: pieces,
+        pieces,
         outlines: traced.outlines,
         options: {},
       });
@@ -263,7 +263,7 @@ export default function App() {
             <h1 className="sr-only">Face Facet</h1>
             <div className="hero">
               <Reveal
-                triangles={demo.pieces}
+                pieces={demo.pieces}
                 width={demo.width}
                 height={demo.height}
                 paletteDomain={demo.paletteDomain}
@@ -325,7 +325,7 @@ export default function App() {
         {phase === "result" && result && (
           <div className="panel">
             <PortraitView
-              triangles={result.triangles}
+              pieces={result.pieces}
               width={result.width}
               height={result.height}
               onError={(error) => setNotice(error.message)}
