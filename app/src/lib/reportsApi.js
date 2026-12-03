@@ -16,7 +16,7 @@ import {getSupabase} from "./supabase.js";
 // there is nothing to retract.
 //
 // The photograph is not sent. The outlines are, because reproducing the fault is the entire
-// point and `faceShapes` replays them exactly.
+// point and `facePieces` replays them exactly.
 
 const NOTE_LIMIT = 500;
 

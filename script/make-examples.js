@@ -8,7 +8,7 @@
 //                           before anyone has added anything, and works with no backend at all
 //   app/src/demo.json     — the one that loops on the front page
 //
-// Pieces, not outlines. The outlines are what `faceShapes` replays and run to 90-180KB each;
+// Pieces, not outlines. The outlines are what `facePieces` replays and run to 90-180KB each;
 // the pieces are what gets drawn and come to about two. Ten of those is twenty kilobytes, which
 // can sit in the bundle — where bio-glyph's 3.7MB of bundled archive could not, and made every
 // visitor download four hundred other people's faces before seeing anything.
@@ -16,7 +16,7 @@
 import {readFileSync, readdirSync, writeFileSync} from "node:fs";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {faceShapes} from "../src/shapes.js";
+import {facePieces} from "../src/shapes.js";
 import {toRecord} from "../app/src/lib/record.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -55,13 +55,13 @@ const hero = process.argv[2] ?? "portraitCurls";
 function bake(name) {
   const outline = JSON.parse(readFileSync(join(FIXTURES, `${name}.outline.json`), "utf8"));
   const options = outline.options ?? {};
-  const {triangles} = faceShapes(outline, options);
+  const {pieces} = facePieces(outline, options);
   const record = toRecord({
     width: outline.width,
     height: outline.height,
     inset: outline.inset,
     options,
-    triangles,
+    pieces,
     outlines: null,
   });
   const [slug, label] = NAMES[name];

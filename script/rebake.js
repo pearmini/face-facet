@@ -3,7 +3,7 @@
 //   node script/rebake.js            -- say what would change, write nothing
 //   node script/rebake.js --write    -- apply it
 //
-// A row keeps two halves. `outlines` is the truth: the traced geometry, the input `faceShapes`
+// A row keeps two halves. `outlines` is the truth: the traced geometry, the input `facePieces`
 // replays. `pieces` is the drawing made from it, stored because the grid asks for it on every
 // card and reading ninety kilobytes of outlines twenty-four times over to show one page would
 // not do. So `pieces` is a cache, and a cache that cannot be rebuilt goes wrong quietly: change
@@ -22,7 +22,7 @@
 import {existsSync} from "node:fs";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {faceShapes} from "../src/shapes.js";
+import {facePieces} from "../src/shapes.js";
 import {toRecord} from "../app/src/lib/record.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -88,7 +88,7 @@ const broken = [];
 for (const row of rows) {
   try {
     const options = row.options ?? {};
-    const {triangles} = faceShapes(row.outlines, options);
+    const {pieces} = facePieces(row.outlines, options);
     // The same function the app writes with, so a rebaked row is byte for byte what the app
     // would have stored had it saved this portrait today.
     const fresh = toRecord({
@@ -96,7 +96,7 @@ for (const row of rows) {
       height: row.height,
       inset: row.inset,
       options,
-      triangles,
+      pieces,
       outlines: null,
     });
     // `seed` is compared as well as the drawing, because it describes the drawing. `options`
@@ -109,7 +109,7 @@ for (const row of rows) {
       continue;
     stale.push({row, fresh});
   } catch (error) {
-    // One unreplayable row must not take the dry run with it. A row whose outlines `faceShapes`
+    // One unreplayable row must not take the dry run with it. A row whose outlines `facePieces`
     // cannot read is exactly what somebody running this needs to be told about, and telling
     // them means getting to the end of the list first.
     broken.push({row, error});

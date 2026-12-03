@@ -10,7 +10,7 @@
 // pipeline then made of them. Replaying the outlines anywhere gives the same answer, because
 // nothing below the tracing step is anything but arithmetic.
 
-export const VERSION = 1;
+export const VERSION = 2;
 
 // A shape is its geometry and nothing else. What colour it is drawn, which panel it appears in
 // and what it is called on screen are a renderer's business and stay out of the file.
@@ -69,7 +69,7 @@ export function toFixture(name, {file, options, result}) {
       lobes: geometry(result.lobes),
       placements: geometry(result.placements),
       shapes: geometry(result.shapes),
-      triangles: geometry(result.triangles),
+      pieces: geometry(result.pieces),
       notes: result.notes,
     },
   };

@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import {Link, useParams} from "react-router-dom";
-import {faceShapes} from "face-facet";
+import {facePieces} from "face-facet";
 import Bar from "./Bar.jsx";
 import PortraitView from "./PortraitView.jsx";
 import examples from "./examples.json";
@@ -10,7 +10,7 @@ import "./App.css";
 // One portrait, replayed.
 //
 // The page does not draw the stored `pieces`. It fetches `outlines` — the only query that asks
-// for them — and runs `faceShapes` over them again, which is arithmetic and lands on exactly
+// for them — and runs `facePieces` over them again, which is arithmetic and lands on exactly
 // the geometry the original browser produced. So the reveal here is the reveal that person saw,
 // not a recording of it, and it is still the case that no photograph was ever involved.
 export default function FacetPage() {
@@ -36,8 +36,8 @@ export default function FacetPage() {
           setError("That portrait is not here.");
           return;
         }
-        const {triangles} = faceShapes(row.outlines, row.options ?? {});
-        setFacet({...row, triangles});
+        const {pieces} = facePieces(row.outlines, row.options ?? {});
+        setFacet({...row, triangles: pieces});
       } catch (e) {
         if (!cancelled) setError(e.message);
       }

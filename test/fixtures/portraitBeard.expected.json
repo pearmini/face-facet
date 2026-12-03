@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "case": "portraitBeard",
   "width": 1327,
   "height": 1185,
@@ -468,7 +468,7 @@
       ]
     }
   ],
-  "triangles": [
+  "pieces": [
     {
       "type": "polygon",
       "region": "hair",

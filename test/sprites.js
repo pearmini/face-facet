@@ -6,11 +6,11 @@
 // is only worth anything if the landed composite IS the picture, pixel for pixel, rather than
 // something that merely resembles it. This measures that, on every fixture.
 //
-// Runs on the outlines, so no models, no photographs, no network: `faceShapes` is arithmetic.
+// Runs on the outlines, so no models, no photographs, no network: `facePieces` is arithmetic.
 //
 //   node script/sprite-check.js
 
-import {faceShapes} from "../src/shapes.js";
+import {facePieces} from "../src/shapes.js";
 import {renderWatercolor} from "./render.js";
 import {bakeSprites, closeSprites, compositeSprites} from "../app/src/watercolorSprites.js";
 import {PAPER, domainOf, makePalette} from "../shared/watercolor.js";
@@ -141,25 +141,25 @@ const results = [];
 for (const name of chosen) {
   const outline = await fetch(`/fixtures/${name}.outline.json`).then((r) => r.json());
   const options = outline.options ?? {};
-  const {triangles} = faceShapes(outline, options);
+  const {pieces} = facePieces(outline, options);
   const {width, height} = outline;
 
   // One palette, one domain, both sides — otherwise this measures colour assignment rather than
   // the thing it is meant to measure.
-  const domain = domainOf(triangles);
+  const domain = domainOf(pieces);
   const live = await rasterize(
-    renderWatercolor(triangles, {width, height, pad: 0, scheme: makePalette(domain)}),
+    renderWatercolor(pieces, {width, height, pad: 0, scheme: makePalette(domain)}),
     width,
     height,
     SCALE,
   );
-  const sprites = await bakeSprites(triangles, {scale: SCALE, palette: makePalette(domain)});
+  const sprites = await bakeSprites(pieces, {scale: SCALE, palette: makePalette(domain)});
   const baked = composite(sprites, width, height, SCALE);
 
   const stats = compare(live, baked);
-  results.push({name, ...stats, pieces: triangles.length});
+  results.push({name, ...stats, pieces: pieces.length});
   say(
-    `${name.padEnd(18)} ${String(triangles.length).padStart(3)} shapes   ` +
+    `${name.padEnd(18)} ${String(pieces.length).padStart(3)} shapes   ` +
       `worst ${String(stats.worst).padStart(3)}   mean ${stats.mean.toFixed(3)}   ` +
       `>8 ${(stats.over8 * 100).toFixed(3)}%   solid ${stats.solid}`,
   );

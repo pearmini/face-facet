@@ -15,7 +15,7 @@
 import {existsSync, readFileSync, readdirSync, writeFileSync} from "node:fs";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {faceShapes} from "../src/shapes.js";
+import {facePieces} from "../src/shapes.js";
 import {toFixture, toText} from "../test/fixture.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "test", "fixtures");
@@ -35,7 +35,8 @@ if (!names.length) {
 for (const name of names) {
   const outline = JSON.parse(readFileSync(join(FIXTURES, `${name}.outline.json`), "utf8"));
   const options = outline.options ?? {};
-  const replayed = faceShapes(outline, options);
+  const played = facePieces(outline, options);
+  const replayed = {...played.stages, pieces: played.pieces, notes: played.notes};
   // The outlines go back in untouched, so `toFixture` writes the same file it would have.
   const {expected} = toFixture(name, {
     file: outline.file,

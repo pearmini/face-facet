@@ -21,7 +21,7 @@ import {randomLcg} from "d3-random";
 import {carve} from "../src/carve.js";
 import {openEdges} from "../src/triangulate.js";
 import {compactness, polygonArea} from "../src/polygon.js";
-import {faceShapes, withDefaults} from "../src/shapes.js";
+import {facePieces, withDefaults} from "../src/shapes.js";
 import {VERSION} from "./fixture.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
@@ -100,7 +100,12 @@ for (const {name, outline, expected, unreadable} of cases) {
     const options = withDefaults(outline.options ?? {});
     const slice = options.slice * Math.min(outline.width, outline.height);
     const tolerance = options.tolerance;
-    const replayed = faceShapes(outline, options);
+    // Flattened once, because the fixture is deliberately flat: `toFixture` already refuses to
+    // mirror the API — it splits one result into two files, filters every shape through `FIELDS`,
+    // parks `landmarks` in the outline half and stores no `contours` at all. A `stages` object
+    // holding three of the four stages would look like `facePieces`'s and not be it.
+    const played = facePieces(outline, options);
+    const replayed = {...played.stages, pieces: played.pieces, notes: played.notes};
 
     // 1. The replay reproduces what the browser drew.
     //
@@ -134,7 +139,7 @@ for (const {name, outline, expected, unreadable} of cases) {
           assert.equal(is, was, `${at}`);
         }
       };
-      for (const key of ["lobes", "placements", "shapes", "triangles"]) {
+      for (const key of ["lobes", "placements", "shapes", "pieces"]) {
         walk(JSON.parse(JSON.stringify(replayed[key])), expected[key], key);
       }
       assert.deepEqual(replayed.notes, expected.notes, "the separation pass gave up somewhere else");
@@ -223,7 +228,7 @@ for (const {name, outline, expected, unreadable} of cases) {
         outline.regions.filter((region) => region.type === "circle").map((region) => suffix(region.name)),
       );
       const drew = new Map([...faces].map((face) => [face, 0]));
-      for (const lens of replayed.triangles.filter((shape) => shape.thickness)) {
+      for (const lens of replayed.pieces.filter((shape) => shape.thickness)) {
         drew.set(suffix(lens.region), (drew.get(suffix(lens.region)) ?? 0) + 1);
       }
       // Whether this face had glasses at all, read from the traced mask rather than from what
@@ -249,7 +254,7 @@ for (const {name, outline, expected, unreadable} of cases) {
     // 4. A piece stays inside the shape it came from.
     await t.test("keeps every piece within its own outline", () => {
       const byId = new Map(drawn(replayed.shapes).map((shape) => [shape.id, shape]));
-      for (const piece of drawn(replayed.triangles)) {
+      for (const piece of drawn(replayed.pieces)) {
         const shape = byId.get(piece.shape);
         assert.ok(shape, `${name}: piece of ${piece.region} points at shape #${piece.shape}, which is not there`);
         const own = polygonArea(piece.points);
@@ -283,8 +288,8 @@ for (const {name, outline, expected, unreadable} of cases) {
     // between 0 and 0.14.
     await t.test("opens the gap along every cut", () => {
       const shapes = drawn(replayed.shapes);
-      for (const [i, piece] of drawn(replayed.triangles).entries()) {
-        for (const other of drawn(replayed.triangles).slice(i + 1)) {
+      for (const [i, piece] of drawn(replayed.pieces).entries()) {
+        for (const other of drawn(replayed.pieces).slice(i + 1)) {
           if (other.shape !== piece.shape) continue;
           const shared = intersection(piece.points, other.points, Infinity);
           assert.ok(shared <= 1, `${name} shape #${piece.shape}: two drawn pieces overlap by ${shared.toFixed(1)}px²`);
@@ -294,7 +299,7 @@ for (const {name, outline, expected, unreadable} of cases) {
       // The shapes are carved in the order they were placed, which is the order they are
       // returned in reversed — they are flipped at the end so the big ones are painted first.
       const random = randomLcg(options.seed);
-      const drawnPieces = drawn(replayed.triangles);
+      const drawnPieces = drawn(replayed.pieces);
       let at = 0;
       let worst = Infinity;
       for (const shape of [...shapes].reverse()) {
@@ -344,10 +349,10 @@ for (const {name, outline, expected, unreadable} of cases) {
     });
 
     // Everything a deliberate change is meant to move. Reported, never asserted.
-    const pieces = drawn(replayed.triangles);
+    const pieces = drawn(replayed.pieces);
     const fats = pieces.map((piece) => compactness(piece.points));
     const areas = pieces.map((piece) => polygonArea(piece.points));
-    const was = drawn(expected.triangles);
+    const was = drawn(expected.pieces);
     t.diagnostic(
       `${pieces.length} pieces from ${drawn(replayed.shapes).length} shapes` +
         (was.length === pieces.length ? "" : ` (was ${was.length})`),

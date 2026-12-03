@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "case": "portraitProfile",
   "width": 700,
   "height": 467,
@@ -1010,7 +1010,7 @@
       ]
     }
   ],
-  "triangles": [
+  "pieces": [
     {
       "type": "polygon",
       "region": "neck",

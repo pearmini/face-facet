@@ -139,7 +139,7 @@ export default function App() {
       setResult({
         width: out.width,
         height: out.height,
-        triangles: out.triangles,
+        triangles: out.pieces,
         outlines: out.outlines,
         options: {},
       });

@@ -16,11 +16,11 @@ import {
 function facetCase(file, options) {
   const run = async () => {
     const image = await loadImage(`./images/${file}`);
-    const {width, height, shapes, lobes, placements, triangles, contours, outlines, segmentation, landmarks, notes} =
+    const {width, height, shapes, lobes, placements, pieces, contours, outlines, segmentation, landmarks, notes} =
       await facet(image, options);
     // Kept on the case so the Save button can write a fixture without running the models a
     // second time: they are the slow part, and the result is already here.
-    run.result = {width, height, shapes, lobes, placements, triangles, contours, outlines, landmarks, notes};
+    run.result = {width, height, shapes, lobes, placements, pieces, contours, outlines, landmarks, notes};
     const trace = {width, height, filled: false};
     // The drawn panels run their shapes to the edge, so they get room around the picture.
     const room = Math.round(Math.min(width, height) * 0.05);
@@ -33,12 +33,12 @@ function facetCase(file, options) {
         // Where each shape stood before it gave way to its neighbours, beside where it ended up.
         renderShapes(placements, {...trace, strokeWidth: 4}),
         renderShapes(shapes, trace),
-        renderShapes(triangles, {width, height, pad: room}),
+        renderShapes(pieces, {width, height, pad: room}),
         // The same pieces drawn by hand rather than by ruler.
-        renderRough(triangles, {width, height, pad: room}),
+        renderRough(pieces, {width, height, pad: room}),
         // And as paint, where a wet edge dries wobbly and two washes deepen where they meet.
-        renderWatercolor(triangles, {width, height, pad: room}),
-        renderReport({width, height, shapes, placements, triangles, notes}),
+        renderWatercolor(pieces, {width, height, pad: room}),
+        renderReport({width, height, shapes, placements, pieces, notes}),
       ],
       {rows: [6, 3, 1]},
     );

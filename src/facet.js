@@ -2,7 +2,7 @@ import {faceLandmarks} from "./landmarks.js";
 import {faceSegments} from "./segments.js";
 import {faceRegions} from "./regions.js";
 import {traceRegions} from "./trace.js";
-import {faceShapes, withDefaults} from "./shapes.js";
+import {facePieces, withDefaults} from "./shapes.js";
 
 // The options and their defaults live in shapes.js and are passed straight through. Listing
 // them again here, as this once did, put the same fourteen numbers in two files and made the
@@ -20,7 +20,7 @@ export async function facet(image, options = {}) {
       shapes: [],
       lobes: [],
       placements: [],
-      triangles: [],
+      pieces: [],
       contours: [],
       outlines: null,
       segmentation: [],
@@ -37,7 +37,8 @@ export async function facet(image, options = {}) {
   // The masks end here. Everything after this line is arithmetic on the outlines, so it can be
   // saved to a file and replayed to the same picture without the models or the photograph.
   const outlines = traceRegions(regions, {width, height, inset});
-  const {shapes, contours, lobes, placements, triangles, notes} = faceShapes(outlines, options);
+  const {pieces, notes, stages} = facePieces(outlines, options);
+  const {shapes, contours, lobes, placements} = stages;
   // `landmarks` stays the first face's, as it has always been. `faces` is the whole set, for a
   // caller that wants to know how many people are in the picture.
   return {
@@ -46,7 +47,7 @@ export async function facet(image, options = {}) {
     shapes,
     lobes,
     placements,
-    triangles,
+    pieces,
     contours,
     outlines,
     segmentation,

@@ -16,7 +16,7 @@
 //
 // A report carries the traced outlines and whatever its sender typed. Not the photograph: the
 // camera frame is measured and discarded in the browser and was never sent. Not the
-// landmarks either. `faceShapes` replays the outlines to exactly the picture complained about.
+// landmarks either. `facePieces` replays the outlines to exactly the picture complained about.
 import {facetId} from "../../shared/reports.js";
 import {el, replayPanels} from "./replay.js";
 

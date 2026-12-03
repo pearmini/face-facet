@@ -8,7 +8,7 @@
 //
 // Everything below the tracing step is arithmetic, so replaying outlines gives back exactly the
 // picture somebody was looking at, on any machine, with no model and no photograph.
-import {faceShapes} from "../../src/shapes.js";
+import {facePieces} from "../../src/shapes.js";
 import {compare, renderReport, renderRough, renderShapes, renderWatercolor} from "../render.js";
 
 export function el(tag, style, text) {
@@ -61,14 +61,15 @@ export function replayPanels(outlines, {options = {}, note, measured, faint = fa
   // row of panels with no shape at all rather than a case that says what is wrong.
   const width = outlines.width ?? size?.width;
   const height = outlines.height ?? size?.height;
-  const {shapes, lobes, placements, triangles, contours, notes} = faceShapes(outlines, options);
+  const {pieces, notes, stages} = facePieces(outlines, options);
+  const {shapes, lobes, placements, contours} = stages;
   const trace = {width, height, filled: false};
   const room = Math.round(Math.min(width, height) * 0.05);
-  const drawn = triangles.filter((shape) => !shape.feature && shape.points).length;
+  const drawn = pieces.filter((shape) => !shape.feature && shape.points).length;
 
   const node = document.createElement("div");
   node.append(
-    describe(note, `${measured}  ·  ${width}x${height}  ·  ${triangles.length} shapes, ${drawn} drawn pieces`, faint),
+    describe(note, `${measured}  ·  ${width}x${height}  ·  ${pieces.length} shapes, ${drawn} drawn pieces`, faint),
     compare(
       [
         missingPhoto(width, height),
@@ -76,10 +77,10 @@ export function replayPanels(outlines, {options = {}, note, measured, faint = fa
         renderShapes(lobes, {...trace, strokeWidth: 4}),
         renderShapes(placements, {...trace, strokeWidth: 4}),
         renderShapes(shapes, trace),
-        renderShapes(triangles, {width, height, pad: room}),
-        renderRough(triangles, {width, height, pad: room}),
-        renderWatercolor(triangles, {width, height, pad: room}),
-        renderReport({width, height, shapes, placements, triangles, notes}),
+        renderShapes(pieces, {width, height, pad: room}),
+        renderRough(pieces, {width, height, pad: room}),
+        renderWatercolor(pieces, {width, height, pad: room}),
+        renderReport({width, height, shapes, placements, pieces, notes}),
       ],
       {rows: [5, 3, 1]},
     ),

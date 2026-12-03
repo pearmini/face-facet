@@ -13,7 +13,7 @@ import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import polygonClipping from "polygon-clipping";
 import {compactness, polygonArea} from "../src/polygon.js";
-import {faceShapes} from "../src/shapes.js";
+import {facePieces} from "../src/shapes.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "test", "fixtures");
 
@@ -71,9 +71,10 @@ console.log(columns.map((c, i) => (i === 0 ? c.padEnd(widths[0]) : c.padStart(wi
 const every = [];
 for (const name of names) {
   const outline = JSON.parse(readFileSync(join(FIXTURES, `${name}.outline.json`), "utf8"));
-  const replayed = faceShapes(outline, outline.options ?? {});
+  const played = facePieces(outline, outline.options ?? {});
+  const replayed = {...played.stages, pieces: played.pieces, notes: played.notes};
   const shapes = drawn(replayed.shapes);
-  const pieces = drawn(replayed.triangles);
+  const pieces = drawn(replayed.pieces);
   const fats = pieces.map((piece) => compactness(piece.points));
   const areas = pieces.map((piece) => polygonArea(piece.points));
   every.push(...fats);

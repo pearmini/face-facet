@@ -8,7 +8,7 @@ const RECORD_VERSION = 1;
 // Two halves, kept apart on purpose. `pieces` is what gets drawn — every list query asks for it,
 // and the gallery grid draws its cards straight from it, so there is no snapshot to take and no
 // image to upload. It is small and rounded. `outlines` is the whole truth, the input
-// `faceShapes` replays to reproduce the geometry exactly; it is forty times larger and is read
+// `facePieces` replays to reproduce the geometry exactly; it is forty times larger and is read
 // only when one portrait is opened.
 //
 // Which makes `pieces` a cache, and it does go stale: change the geometry and a card keeps the
@@ -50,7 +50,7 @@ function changedOptions(options = {}) {
   return changed;
 }
 
-export function toRecord({width, height, inset = 0, options = {}, triangles, outlines}) {
+export function toRecord({width, height, inset = 0, options = {}, pieces, outlines}) {
   return {
     version: RECORD_VERSION,
     width,
@@ -58,11 +58,11 @@ export function toRecord({width, height, inset = 0, options = {}, triangles, out
     inset,
     seed: options.seed ?? DEFAULTS.seed,
     options: changedOptions(options),
-    pieces: triangles.map(toPiece),
+    pieces: pieces.map(toPiece),
     // The order colours were handed out in. Without it a card in the gallery takes whichever
     // colours its own list happens to produce, and the same hair comes out differently
     // depending on what loaded first.
-    palette_domain: domainOf(triangles),
+    palette_domain: domainOf(pieces),
     outlines,
   };
 }

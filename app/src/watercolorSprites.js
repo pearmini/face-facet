@@ -209,7 +209,7 @@ async function rasterize(markup) {
  * its own grain only while the list stays put; and the compositor draws in this order, which is
  * the paint order the library already arranged.
  *
- * @param {Array<object>} shapes  `triangles` from `facet` or `faceShapes` — pieces and features
+ * @param {Array<object>} shapes  `pieces` from `facePieces` — the face's pieces and its features
  * @param {object} options
  * @param {number} options.scale  bitmap pixels per image pixel
  * @param {(s: object) => string} options.palette  a `makePalette` scale

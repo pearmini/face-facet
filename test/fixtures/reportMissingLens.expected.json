@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "case": "reportMissingLens",
   "width": 720,
   "height": 720,
@@ -903,7 +903,7 @@
       ]
     }
   ],
-  "triangles": [
+  "pieces": [
     {
       "type": "polygon",
       "region": "cloth",

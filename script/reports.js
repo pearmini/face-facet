@@ -10,7 +10,7 @@
 // the same two variables the app uses, out of app/.env.local.
 //
 // A report holds no photograph and nothing identifying its sender. What it holds is the traced
-// outlines, which `faceShapes` replays to exactly the picture somebody was complaining about,
+// outlines, which `facePieces` replays to exactly the picture somebody was complaining about,
 // and whatever they typed in the box.
 import {existsSync} from "node:fs";
 import {dirname, join, resolve} from "node:path";
