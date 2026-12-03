@@ -12,6 +12,15 @@ The library returns geometry and draws nothing.
 npm install face-facet
 ```
 
+Or from a CDN, as one self-contained file exposing `f2`:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/face-facet"></script>
+<script>
+  const traced = await f2.traceFace(image);
+</script>
+```
+
 ## Quick start
 
 ```js
