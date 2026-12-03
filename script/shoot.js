@@ -1,6 +1,6 @@
 // Renders a dev case in a real browser and saves the picture.
 //
-//   node script/shoot.js [case] [--out dir]
+//   node script/shoot.js [case] [--out dir] [--trace]
 //
 // Leaves <case>.png in the output directory, by default shots/, which is not checked in.
 //
@@ -17,18 +17,24 @@ import {chromium} from "playwright";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+// `--trace` runs the models instead of replaying the case's saved outlines. A portrait replays
+// by default now — see the note in test/cases/portrait.js — which takes this from half a minute
+// to about two seconds and draws the same geometry the suite checks. The one thing a replay
+// cannot show is the segmentation panel, because the masks are not stored, so that is what the
+// flag is for.
 function parse(argv) {
-  const args = {name: "portraitMan", out: join(root, "shots")};
+  const args = {name: "portraitMan", out: join(root, "shots"), trace: false};
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out") args.out = resolve(argv[++i]);
+    else if (argv[i] === "--trace") args.trace = true;
     else rest.push(argv[i]);
   }
   if (rest.length) args.name = rest[0];
   return args;
 }
 
-const {name, out} = parse(process.argv.slice(2));
+const {name, out, trace} = parse(process.argv.slice(2));
 
 // No `root` of its own: the config at the top of the repository sets it to test/, and passing
 // one here would send Vite looking for a config inside test/, where there is none.
@@ -43,7 +49,8 @@ page.on("console", (message) => {
 });
 
 try {
-  await page.goto(`http://localhost:${port}/?name=${name}`, {waitUntil: "load"});
+  const address = `http://localhost:${port}/?name=${encodeURIComponent(name)}${trace ? "&trace=1" : ""}`;
+  await page.goto(address, {waitUntil: "load"});
   // The models are fetched on the first run, so the wait is generous.
   await page.waitForFunction(() => !document.body.textContent.includes("Loading…"), null, {timeout: 600000});
   await page.waitForTimeout(500);

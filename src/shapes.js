@@ -7,7 +7,7 @@ import {separate} from "./separate.js";
 import {prune, simplifyTo} from "./simplify.js";
 import {openEdges, withoutNeedles} from "./triangulate.js";
 import {randomLcg} from "d3-random";
-import {carve} from "./carve.js";
+import {carve, trimNeedles} from "./carve.js";
 
 // The rings were traced at the model's own resolution, so they are lifted into image space
 // before anything is fitted to them: a rotated ellipse cannot be scaled after the fact.
@@ -96,7 +96,7 @@ export const DEFAULTS = {
   slice: 0.024,
   seam: 0.035,
   keep: 0.45,
-  speck: 0.0015,
+  speck: 0.002,
   sliver: 0.001,
   bulk: 0.05,
   trapezoids: 0.25,
@@ -130,7 +130,11 @@ export function withDefaults(options = {}) {
 // else and the seam comes out narrower than asking for less. keep is how much of its own area a
 // shape must hold on to while it gives way — too high and a crowded shape cannot retreat far
 // enough to open the seam at all. speck is the smallest a shape may be, as a fraction of the
-// whole image; anything under it is dropped rather than drawn. sliver is the same for a single
+// whole image; anything under it is dropped rather than drawn. It was 0.0015 and is 0.002
+// because a shape of 0.153% cleared the old figure by a fiftieth and was drawn as a horn off the
+// side of a neck, reported as wrong: a shape that small carves into one piece, so nothing
+// downstream cuts it up or merges it away, and the only place to refuse it is here, before any
+// of that. sliver is the same for a single
 // triangle once a shape has been cut up, so a needle can be dropped without taking the shape it
 // came from with it. bulk is how big a shape has to be, as a fraction of the
 // image, before it is cut across the middle rather than nibbled at the edge: a neck at four
@@ -325,7 +329,10 @@ export function facePieces(traced, options = {}) {
         smallest: sliver * width * height,
         gap: slice * span,
       }) ?? [];
-    for (const piece of carved) {
+    for (const raw of carved) {
+      // The needles off first, then the gap: both change what is drawn rather than what was
+      // cut, and a needle judged after the gap is judged at a width the gap gave it.
+      const piece = trimNeedles(raw);
       const points = openEdges(piece.points, piece.cuts, slice * span);
       // Which of the piece's edges are chords the carving made, and which it inherited from the
       // shape's own outline. The gap is opened along the chords and nowhere else, so this is

@@ -433,6 +433,33 @@ function divide(piece, least) {
 // size; every part is then clipped from its edge, a triangle or a trapezoid at a time.
 const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
 
+// Drops a corner that lies exactly on the line between its neighbours.
+//
+// `splitQuad` cuts a four-sided piece by putting a point on one of its edges, so sewing those
+// two halves back together returns the corner it introduced along with them — and the piece
+// then counts five corners while having four, which is how a veil came to hold a "five-sided"
+// piece whose first corner turned by 0.00 degrees. The outline does not move: the point being
+// removed is already on the line.
+//
+// `cuts[k]` flags the edge leaving `points[k]`, so dropping corner k joins the edge arriving at
+// it to the edge leaving it. That is only safe when the two agree — one flagged and one not
+// would be a single straight edge that has to be both pulled back and left alone — so a corner
+// between edges that disagree is kept, odd as it is.
+function tidy({points, cuts}) {
+  const n = points.length;
+  if (n <= 3) return {points, cuts};
+  const keep = points.map((b, i) => {
+    const a = points[(i - 1 + n) % n];
+    const c = points[(i + 1) % n];
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    const scale = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const straight = scale > 0 && Math.abs(cross) <= 1e-9 * scale;
+    return !straight || cuts[(i - 1 + n) % n] !== cuts[i];
+  });
+  if (keep.every(Boolean) || keep.filter(Boolean).length < 3) return {points, cuts};
+  return {points: points.filter((_, i) => keep[i]), cuts: cuts.filter((_, i) => keep[i])};
+}
+
 // Sews two pieces along the edge they share, dropping it and keeping every other edge's flag.
 // Null when they do not share one.
 function sew(a, b) {
@@ -454,7 +481,7 @@ function sew(a, b) {
         points.push(b.points[(j + 1 + k) % nb]);
         cuts.push(b.cuts[(j + 1 + k) % nb]);
       }
-      return {points, cuts};
+      return tidy({points, cuts});
     }
   }
   return null;
@@ -481,7 +508,41 @@ function asDrawn(piece, gap) {
   return opened.length >= 3 ? opened : piece.points;
 }
 
-function absorb(pieces, smallest, gap) {
+// Whether a piece is worth drawing on its own: the two tests `absorb` sorts its candidates by,
+// asked as a yes or no.
+function worthDrawing(piece, smallest, gap) {
+  const shown = asDrawn(piece, gap);
+  if (compactness(shown) < MIN_FAT) return false;
+  return !(smallest > 0) || Math.abs(polygonArea(shown)) >= smallest;
+}
+
+// A union, cut up again.
+//
+// Sewing two pieces together drops the edge they shared and keeps the rest, so a union of two
+// triangles has four corners and a union involving a quad has five or more. Nothing below here
+// cut it again, so whatever came out of the sewing is what got drawn — and on a reported
+// portrait that was a concave, stair-stepped five-sided piece at 5% of the picture, sitting
+// among triangles. A neck came back as the whole shape it started as, for the same reason.
+//
+// The result is taken only when every piece of it is worth drawing. Without that test this
+// would hand back the splinter the merge had just removed, `absorb` would merge it again, and
+// the two steps would undo one another for as long as the guard allowed. Refusing on that
+// condition also keeps the loop's promise that nothing it has already accepted comes back:
+// re-cut pieces all pass, so none of them can be the thing that is merged next round.
+//
+// When the re-cut cannot be had cleanly the union stays whole. A piece of five corners is worse
+// than one of four, but it is better than the splinter that the merge existed to remove.
+function recut(joined, smallest, gap, {random, trapezoids}) {
+  if (joined.points.length <= 4) return [joined];
+  const cut = clip(joined.points, joined.cuts, {random, trapezoids});
+  // One piece back means `clip` found nothing to take and handed the ring over unchanged.
+  if (cut.length < 2) return [joined];
+  if (!cut.every((piece) => piece.points.length >= 3 && polygonArea(piece.points) > 0)) return [joined];
+  if (!cut.every((piece) => worthDrawing(piece, smallest, gap))) return [joined];
+  return cut;
+}
+
+function absorb(pieces, smallest, gap, {random, trapezoids}) {
   let out = pieces;
   // Guarded rather than trusted: each round either merges two pieces or stops.
   for (let guard = pieces.length; guard > 0; guard--) {
@@ -504,24 +565,157 @@ function absorb(pieces, smallest, gap) {
     // pieces beside it were themselves merged away, and giving up there used to abandon every
     // other splinter behind it — a profile kept one at five hundredths of a percent that way.
     let merged = false;
+    const stranded = [];
     for (const {i: worst} of wanting) {
-      // Whichever neighbour makes the fattest union of the two.
+      // Whichever neighbour makes the fattest union of the two — but a union of four corners
+      // or fewer is preferred to a fatter one with more, however much fatter it is.
+      //
+      // Sewing drops the shared edge and keeps the rest, so two triangles make a quad and
+      // anything involving a quad makes five corners or more. Nothing downstream cuts that up,
+      // so picking on fatness alone was how a piece that is neither a triangle nor a trapezoid
+      // reached the page: on one reported portrait a concave, stair-stepped five-sided piece at
+      // 5% of the picture. Sorting on the corner count first keeps the merge inside the
+      // vocabulary whenever the shape allows, and `recut` below deals with the times it cannot.
       let best = null;
       for (let i = 0; i < out.length; i++) {
         if (i === worst) continue;
         const joined = sew(out[worst], out[i]) ?? sew(out[i], out[worst]);
         if (!joined || polygonArea(joined.points) <= 0) continue;
         const fat = compactness(asDrawn(joined, gap));
-        if (!best || fat > best.fat) best = {fat, i, joined};
+        const plain = joined.points.length <= 4;
+        // Corner count first, fatness second.
+        const better = !best || (plain === best.plain ? fat > best.fat : plain);
+        if (better) best = {fat, plain, i, joined};
       }
-      if (!best) continue;
-      out = out.filter((_, i) => i !== worst && i !== best.i).concat([best.joined]);
+      if (!best) {
+        stranded.push(worst);
+        continue;
+      }
+      out = out
+        .filter((_, i) => i !== worst && i !== best.i)
+        .concat(recut(best.joined, smallest, gap, {random, trapezoids}));
       merged = true;
       break;
     }
-    if (!merged) break;
+    // Nothing merged and some piece had nowhere to merge to: those are dropped.
+    //
+    // A piece reaches this list only by being too thin or too small to be worth drawing *and*
+    // sharing an edge with nothing — the pieces that would have taken it in were themselves
+    // merged away. Keeping it drew a splinter nobody chose: a neck left a horn of a tenth of a
+    // percent on a reported portrait, and a cloth a needle at 0.07 fatness, both sitting among
+    // whole triangles and both reported as wrong.
+    //
+    // Dropping leaves a hole where the piece was, which is why merging is still tried first and
+    // tried against every other piece before it comes to this. But a hole the size of a piece
+    // too small to see is not a hole anybody sees, and the alternative is not a filled shape —
+    // it is the splinter.
+    if (!merged) {
+      if (!stranded.length) break;
+      const gone = new Set(stranded);
+      // Never all of them. A shape that got this far cleared `speck`, which is where a shape
+      // too small to draw is refused, and `absorb` emptying it would delete it from the picture
+      // outright — a hole the size of the whole shape, which is the one thing dropping a
+      // splinter exists to avoid. A thin band of 8000px2, eight times the floor, went that way:
+      // it carves into one piece, that piece is the shape, and nothing can be merged with it.
+      // Where every piece is wanting and none can be merged, the largest stays and is drawn.
+      if (gone.size >= out.length) {
+        let keep = 0;
+        for (let i = 1; i < out.length; i++) {
+          if (Math.abs(polygonArea(asDrawn(out[i], gap))) > Math.abs(polygonArea(asDrawn(out[keep], gap)))) keep = i;
+        }
+        gone.delete(keep);
+      }
+      out = out.filter((_, i) => !gone.has(i));
+      continue;
+    }
   }
   return out;
+}
+
+// The sharpest a corner may be before the piece is growing a needle out of it.
+//
+// Eight degrees, which sounds generous and is not: of 170 pieces measured across sixteen
+// portraits only six have a corner under it, and the piece that prompted this had one of 1.4
+// while the next worst in the whole set was 4.6. A needle is an outlier, not a tail.
+const MIN_CORNER = (8 * Math.PI) / 180;
+
+// The angle a corner turns through, at `b`, between its neighbours.
+function corner(a, b, c) {
+  const u = [a[0] - b[0], a[1] - b[1]];
+  const v = [c[0] - b[0], c[1] - b[1]];
+  return Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
+}
+
+/**
+ * Takes the needles off a piece: a corner so sharp that what sits beyond it is a splinter.
+ *
+ * A piece can pass every test here and still be wrong to look at. One reported cloth measured
+ * 7% of the picture with a fatness of 0.186 — above the floor — and a bounding box no worse than
+ * three to one, and it was drawn as a fat triangle with a hair-thin band running the full width
+ * of the image off one side of it. Nothing caught it because nothing was looking at it in the
+ * right place: area, fatness and aspect all describe the piece as a whole, and the fault was one
+ * corner of it turning 1.4 degrees.
+ *
+ * So the needle comes off rather than the piece. That distinction is the whole of it: the piece
+ * is 7% of the drawing and refusing it would leave a hole far worse than the splinter, which is
+ * the mistake `absorb` had to be stopped from making a commit ago. Taking the corner away costs
+ * 8% of this piece and lifts its fatness from 0.186 to 0.584.
+ *
+ * The edge that replaces the two is a chord if either of them was. This was the longer edge's
+ * flag at first, on the reasoning that the long side is what the piece is really bounded by, and
+ * that was wrong in the one way that matters: the piece on the far side of a chord still carries
+ * its own flag, so dropping this one left `openEdges` pulling back from one side only and the
+ * seam came out at about half width — 10.4px against a 17.6px slice on `portraitPair`. `tidy`
+ * below refuses to merge two edges that disagree for exactly this reason; here refusing is not
+ * available, because the needle that prompted all this stands on a silhouette and a chord that
+ * disagree, so the flags are combined instead. The cost is that the silhouette part of the new
+ * edge retreats too, by half a slice, which makes the shape a few pixels smaller and is not
+ * visible. A half-width seam is.
+ *
+ * Only a corner that turns the way the ring does. `corner` measures an angle without a sign, so
+ * a reflex corner of 355 degrees reads the same as a spike of 5 — and removing that one fills a
+ * notch in rather than shaving a spike off, growing the piece outside its own outline. Nothing
+ * `carve` emits today is anywhere near it, the sharpest reflex across the fixtures being 117
+ * degrees, so this is a guard against a shape that has not turned up rather than a fix.
+ *
+ * Never below a triangle, and one corner at a time: taking a needle off can leave the corner
+ * beside it sharper than it was.
+ *
+ * This is deliberately not part of `carve`. The pieces `carve` returns tile the shape they came
+ * from, exactly, and replay.test.js asserts it to one part in a million — it is how a bug that
+ * loses or duplicates area gets caught. Trimming removes area on purpose, so it belongs here,
+ * with the gap-opening, where a piece stops being a tiling and becomes something drawn.
+ */
+export function trimNeedles({points, cuts}) {
+  let p = points;
+  let c = cuts;
+  for (let guard = p.length; guard > 0 && p.length > 3; guard--) {
+    const n = p.length;
+    const turn = winding(p);
+    let at = -1;
+    let sharpest = MIN_CORNER;
+    for (let i = 0; i < n; i++) {
+      const a = p[(i - 1 + n) % n];
+      const b = p[i];
+      const c2 = p[(i + 1) % n];
+      // Convex, the way this ring runs. A reflex corner is a notch, not a needle.
+      if (side(a, b, c2) * turn <= 0) continue;
+      const angle = corner(a, b, c2);
+      if (angle < sharpest) {
+        sharpest = angle;
+        at = i;
+      }
+    }
+    if (at < 0) break;
+    const prev = (at - 1 + n) % n;
+    const flag = c[prev] || c[at];
+    p = p.filter((_, i) => i !== at);
+    c = c.filter((_, i) => i !== at);
+    // Dropping the first corner shifts every index down, so the edge that was `prev` — the last
+    // one — is now the last of the shorter array rather than still at `prev`.
+    c[at === 0 ? c.length - 1 : prev] = flag;
+  }
+  return {points: p, cuts: c};
 }
 
 // `least` is the size above which a shape is cut across the middle before being clipped from
@@ -536,5 +730,6 @@ export function carve(polygon, {random = () => 1, trapezoids = 0, least = Infini
     pieces.filter((piece) => piece.points.length >= 3 && polygonArea(piece.points) > 0),
     smallest,
     gap,
+    {random, trapezoids},
   );
 }
