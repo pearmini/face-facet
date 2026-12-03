@@ -3,6 +3,7 @@ import {replayPanels} from "./replay.js";
 import splitLens from "../fixtures/reportSplitLens.outline.json";
 import sliverLens from "../fixtures/reportSliverLens.outline.json";
 import missingLens from "../fixtures/reportMissingLens.outline.json";
+import weldedHair from "../fixtures/reportWeldedHair.outline.json";
 import {
   renderShapes,
   renderRough,
@@ -144,14 +145,15 @@ export const portraitVeil = facetCase("portraitVeil", "veil.png");
 // exercises those names end to end, from the landmarker through tracing to the palette.
 export const portraitPair = facetCase("portraitPair", "pair.jpg");
 
-// Three cases with no photograph behind them.
+// Four cases with no photograph behind them.
 //
 // They came from the "Looks off?" table rather than from a picture in test/images: each is
 // somebody's traced outlines, sent with a complaint, one of them reading in full "three
-// circles". All three were the same bug — the pipeline had no idea that a pair of glasses has
-// two lenses — and they are here, beside the portraits, because that is where a case gets
-// looked at. The live reports are still their own category; these are the three that were
-// fixed, kept so they cannot break again quietly.
+// circles". Three of them were the same bug — the pipeline had no idea that a pair of glasses
+// has two lenses — and the fourth is a set of three faults in how a shape is cut up. They are
+// here, beside the portraits, because that is where a case gets looked at. The live reports are
+// still their own category; these are the ones that were fixed, kept so they cannot break again
+// quietly.
 //
 // Nothing below the tracing step touches a model or an image, so replaying the outlines draws
 // exactly the picture that was complained about, in the same panels as a portrait, with the
@@ -187,3 +189,24 @@ export const reportMissingLens = reportCase(
   missingLens,
   "A turned head: the far lens was too thin to survive the opening and was lost, leaving one lens and a bare iris.",
 );
+
+// Not a glasses case, and the only one here that is about how a shape comes apart rather than
+// what it was read as. One complaint, three faults, each fixed in a different place:
+//
+//   - Two falls of hair were drawn welded together, touching at exactly 0.00px with a seam of
+//     25.2px asked for. `closest` in separate.js returned one edge where the nearest distance is
+//     very often a tie, and a corner shared by two shapes stands at distance zero from both of
+//     this shape's edges meeting there. Lobes split from one region always share a whole border,
+//     so every pair of them hit it.
+//   - A cloth piece came off concave and stair-stepped at 5% of the picture, neither a triangle
+//     nor a trapezoid, because `absorb` sewed pieces together and nothing cut the union up again.
+//   - A neck was drawn with a horn off its side: a shape of 0.153% clearing the old `speck` floor
+//     of 0.15% by a fiftieth, carving into one piece, so nothing downstream could cut or merge it.
+//
+// Kept because the first of those is the kind of fault that hides: the pair did not overlap, so
+// every overlap test passed, and the picture was simply welded.
+export const reportWeldedHair = reportCase(
+  weldedHair,
+  "Two falls of hair drawn welded together with no seam, a stair-stepped five-sided cloth piece at 5% of the picture, and a horn off the side of the neck.",
+);
+

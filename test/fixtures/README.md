@@ -54,11 +54,14 @@ another machine can measure.
 
 ## The `report*` cases
 
-The exception. `reportSplitLens`, `reportSliverLens` and `reportMissingLens` came from the
-"Looks off?" table rather than from a photograph here: each is somebody's traced outlines, sent
-with a complaint, one of them reading in full "three circles". They are the three ways a pair of
-glasses came out wrong — hair cutting a lens in two, a sliver drawn as a third lens, and a lens
-lost altogether — and they are kept so those cannot come back silently.
+The exception. `reportSplitLens`, `reportSliverLens`, `reportMissingLens` and `reportWeldedHair`
+came from the "Looks off?" table rather than from a photograph here: each is somebody's traced
+outlines, sent with a complaint, one of them reading in full "three circles". The first three are
+the three ways a pair of glasses came out wrong — hair cutting a lens in two, a sliver drawn as a
+third lens, and a lens lost altogether. `reportWeldedHair` is a different complaint and carries
+three faults at once: two falls of hair drawn welded together with no seam between them, a
+stair-stepped five-sided cloth piece at 5% of the picture, and a horn off the side of the neck.
+All four are kept so none of it can come back silently.
 
 What is in them is geometry and nothing else. A report never carried a photograph, the camera
 frame was measured and discarded in the browser, and the landmarks are not sent either. The
@@ -67,6 +70,6 @@ frame was measured and discarded in the browser, and the landmarks are not sent 
 
 Their outlines are a browser's, like every other fixture here. Their `expected` halves are not —
 they were computed by `npm run bless`, because there is no photograph to press Save on. So for
-these three, "reproduces what the browser drew" means "reproduces what this machine drew"; the
+these four, "reproduces what the browser drew" means "reproduces what this machine drew"; the
 checks that earn their keep are the other ones, and above all that a face in glasses draws two
-lenses.
+lenses and that two falls of hair are drawn with a seam between them.
