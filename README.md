@@ -44,6 +44,38 @@ for (const piece of pieces) {
 
 `pieces` is in paint order: the face broken into facets first, the features on top.
 
+## How it works
+
+Two models run in the browser, on the whole image at once:
+
+- **MediaPipe Face Landmarker** (float16) finds up to five faces and returns their landmark
+  points. The faces are sorted left to right, so the same photograph names the same person
+  "face 2" on every machine. The irises, nose and mouth are drawn straight from these points.
+- **`Xenova/face-parsing`** (transformers.js) labels every pixel — `hair`, `neck`, `cloth`,
+  `hat`, `l_ear`, `r_ear`, `eye_g` — giving one mask per part. WebGPU is used when available and
+  WASM otherwise, but the precision is pinned to `fp32` either way: picking the quantised
+  weights on one machine and not another is picking a different model, and a different model
+  draws a different face.
+
+Then, in `traceFace`:
+
+1. **Regions.** The masks and the landmarks are combined into one list. A pair of glasses
+   arrives under a single label with the bridge joining the lenses, so its mask is cut at the
+   nose bridge — otherwise a shape fitted to it is one ellipse lying across the whole face.
+2. **Trace.** Marching squares turns each mask into rings, left in the mask's own coordinates.
+   **This is where the raster ends**, and what comes out is `outlines`.
+
+Everything after that is `facePieces`, and it is ordinary arithmetic — no masks, no photograph,
+no network:
+
+3. **Simplify.** Each ring is reduced to as few points as it can be drawn with, and ellipses are
+   fitted to the ears and lenses from their rings.
+4. **Place and separate.** Features go down first, since they are the smallest and carry the
+   likeness; the rest are placed smallest first and then give way to each other until there is a
+   seam between them. Anything too small to be worth drawing is dropped.
+5. **Carve.** Each remaining shape is cut into triangles and trapezoids, with a gap sliced
+   between them, and that is `pieces`.
+
 ## API Reference
 
 ### `traceFace(image, options?)`
