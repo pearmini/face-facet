@@ -555,7 +555,17 @@ function absorb(pieces, smallest, gap, {random, trapezoids}) {
         const shown = asDrawn(piece, gap);
         return {
           i,
-          badness: Math.min(compactness(shown) / MIN_FAT, smallest > 0 ? Math.abs(polygonArea(shown)) / smallest : 1),
+          badness: Math.min(
+            compactness(shown) / MIN_FAT,
+            smallest > 0 ? Math.abs(polygonArea(shown)) / smallest : 1,
+            // A needle counts against a piece the way thinness and smallness already do.
+            // `trimNeedles` takes a spike off a piece of four corners or more by dropping the
+            // corner, and cannot help a triangle, where dropping a corner leaves a line. The
+            // move that is available for a triangle is the one this loop already makes: sew it
+            // into a neighbour. That gives a quad, `recut` tries it, and whatever survives goes
+            // through `trimNeedles` with a corner it can now afford to lose.
+            sharpestCorner(shown) / MIN_CORNER,
+          ),
         };
       })
       .filter((d) => d.badness < 1)
@@ -638,6 +648,17 @@ function absorb(pieces, smallest, gap, {random, trapezoids}) {
 // portraits only six have a corner under it, and the piece that prompted this had one of 1.4
 // while the next worst in the whole set was 4.6. A needle is an outlier, not a tail.
 const MIN_CORNER = (8 * Math.PI) / 180;
+
+// The sharpest corner of a ring, in radians. `Infinity` for anything that is not a polygon, so
+// a caller comparing it against a threshold reads that as blunt rather than as a needle.
+function sharpestCorner(points) {
+  if (points.length < 3) return Infinity;
+  let least = Infinity;
+  for (let i = 0, n = points.length; i < n; i++) {
+    least = Math.min(least, corner(points[(i - 1 + n) % n], points[i], points[(i + 1) % n]));
+  }
+  return least;
+}
 
 // The angle a corner turns through, at `b`, between its neighbours.
 function corner(a, b, c) {
