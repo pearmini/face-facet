@@ -600,9 +600,13 @@
   letter-spacing: -0.01em;
 }
 
+/* Wider than a column of body text would normally be set, because this is two sentences under a
+   heading rather than something anyone reads a page of, and at 34rem it broke into a stack of
+   short lines rather than a paragraph. It still stops well short of the grid's 72rem, where the
+   line would be too long to find its way back to the left margin. */
 .about__lead {
   margin: 0.6rem 0 0;
-  max-width: 34rem;
+  max-width: 52rem;
   color: var(--muted);
   line-height: 1.55;
 }
