@@ -63,7 +63,11 @@ function headers(key, extra) {
 function same(a, b) {
   const sorted = (_, value) =>
     value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.keys(value).sort((p, q) => (p < q ? -1 : 1)).map((k) => [k, value[k]]))
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort((p, q) => (p < q ? -1 : 1))
+            .map((k) => [k, value[k]]),
+        )
       : value;
   return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
 }
@@ -80,14 +84,36 @@ if (!rows.length) {
 }
 
 const stale = [];
+const broken = [];
 for (const row of rows) {
-  const options = row.options ?? {};
-  const {triangles} = faceShapes(row.outlines, options);
-  // The same function the app writes with, so a rebaked row is byte for byte what the app would
-  // have stored had it saved this portrait today.
-  const fresh = toRecord({width: row.width, height: row.height, inset: row.inset, options, triangles, outlines: null});
-  if (same(fresh.pieces, row.pieces) && same(fresh.palette_domain, row.palette_domain)) continue;
-  stale.push({row, fresh});
+  try {
+    const options = row.options ?? {};
+    const {triangles} = faceShapes(row.outlines, options);
+    // The same function the app writes with, so a rebaked row is byte for byte what the app
+    // would have stored had it saved this portrait today.
+    const fresh = toRecord({
+      width: row.width,
+      height: row.height,
+      inset: row.inset,
+      options,
+      triangles,
+      outlines: null,
+    });
+    // `seed` is compared as well as the drawing, because it describes the drawing. `options`
+    // holds a seed only when it differs from the default, so a row saved at the default carries
+    // no seed of its own and replays at whatever the default is *now* — change `DEFAULTS.seed`
+    // and every old portrait is redrawn at the new one while its `seed` column still names the
+    // old. Nothing would ever notice: the column is not what gets replayed, so both pages would
+    // agree and only the record of how the picture was made would be wrong.
+    if (same(fresh.pieces, row.pieces) && same(fresh.palette_domain, row.palette_domain) && fresh.seed === row.seed)
+      continue;
+    stale.push({row, fresh});
+  } catch (error) {
+    // One unreplayable row must not take the dry run with it. A row whose outlines `faceShapes`
+    // cannot read is exactly what somebody running this needs to be told about, and telling
+    // them means getting to the end of the list first.
+    broken.push({row, error});
+  }
 }
 
 const when = (row) => row.created_at.replace("T", " ").slice(0, 16);
@@ -96,12 +122,18 @@ for (const {row, fresh} of stale) {
   const was = lenses(row.pieces);
   const now = lenses(fresh.pieces);
   const glasses = was === now ? `${now} lenses` : `${was} -> ${now} lenses`;
-  console.log(`${row.id}  ${when(row)}  ${pieces.padEnd(22)} ${glasses}`);
+  const seed = fresh.seed === row.seed ? "" : `  seed ${row.seed} -> ${fresh.seed}`;
+  console.log(`${row.id}  ${when(row)}  ${pieces.padEnd(22)} ${glasses}${seed}`);
 }
 
 console.log(`\n${stale.length} of ${rows.length} portrait(s) draw differently now.`);
 
-if (!stale.length) process.exit(0);
+for (const {row, error} of broken) {
+  console.error(`${row.id}  ${when(row)}  cannot be replayed: ${error.message}`);
+}
+if (broken.length) console.error(`${broken.length} portrait(s) could not be replayed and were left alone.`);
+
+if (!stale.length) process.exit(broken.length ? 1 : 0);
 
 if (!write) {
   console.log("nothing written. Run with --write to apply, once the new drawing has been looked at:");
@@ -109,18 +141,38 @@ if (!write) {
   process.exit(0);
 }
 
+let written = 0;
+const refused = [];
 for (const {row, fresh} of stale) {
-  // Only the drawing. Spelled out as a literal rather than spread from `fresh` so that a field
-  // added to a record later cannot start overwriting a column here without somebody deciding it
-  // should — `outlines` above all, which is the one thing in the row that cannot be recomputed.
-  const patch = {pieces: fresh.pieces, palette_domain: fresh.palette_domain};
+  // The drawing and the seed that describes it. Spelled out as a literal rather than spread
+  // from `fresh` so that a field added to a record later cannot start overwriting a column here
+  // without somebody deciding it should — `outlines` above all, which is the one thing in the
+  // row that cannot be recomputed.
+  const patch = {pieces: fresh.pieces, palette_domain: fresh.palette_domain, seed: fresh.seed};
   const result = await fetch(`${url}/rest/v1/facets?id=eq.${encodeURIComponent(row.id)}`, {
     method: "PATCH",
     headers: headers(service, {"content-type": "application/json", Prefer: "return=minimal"}),
     body: JSON.stringify(patch),
   });
-  if (!result.ok) throw new Error(`${row.id}: ${result.status} ${await result.text()}`);
+  // A refusal stops this row and not the run. Throwing here used to leave the gallery part
+  // rewritten with no summary and a bare status code — and there is a real way to earn one: a
+  // portrait that now replays to nothing fails `pieces_count`, which is a 400 on that row and
+  // says nothing about the twenty behind it.
+  if (!result.ok) {
+    refused.push({row, why: `${result.status} ${await result.text()}`});
+    continue;
+  }
+  written++;
   console.log(`rebaked ${row.id}`);
 }
 
-console.log(`\n${stale.length} portrait(s) rewritten. The outlines were not touched.`);
+console.log(`\n${written} portrait(s) rewritten. The outlines were not touched.`);
+
+for (const {row, why} of refused) console.error(`${row.id}  refused: ${why}`);
+if (refused.length) {
+  console.error(`\n${refused.length} portrait(s) were refused and still hold their old drawing.`);
+  // Worth saying rather than leaving to be worked out: nothing here is half-applied, because a
+  // row that was rewritten now replays to what it holds and is skipped next time.
+  console.error("Fix what they complain about and run this again — the ones that landed are skipped.");
+}
+if (refused.length || broken.length) process.exit(1);

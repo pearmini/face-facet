@@ -73,9 +73,9 @@ grant select, insert, delete on public.facets to anon, authenticated;
 -- project ships default privileges granting ALL on new tables in `public` to anon and
 -- authenticated, so naming some privileges adds to that set and never narrows it. Before this
 -- line `anon` held the update privilege here and the only thing refusing a write was the
--- absence of a policy — measured, not assumed: a missing privilege answers `403 permission
--- denied`, while row-level security filtering every row answers `204` and changes nothing, and
--- this table answered 204.
+-- absence of a policy — measured, not assumed: row-level security filtering every row answers
+-- `204` and changes nothing, while a missing privilege answers `42501`, which PostgREST sends
+-- as `401`. This table answered 204.
 --
 -- Nothing was writable that should not have been, since there is no update policy. This is the
 -- second layer saying so, and the one that survives somebody adding a policy later. The

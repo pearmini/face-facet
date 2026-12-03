@@ -42,6 +42,17 @@ create table if not exists public.reports (
   -- report you cannot check you were right about.
   resolved_at timestamptz,
 
+  -- Set when the dev page copied this row out of the gallery rather than somebody sending it,
+  -- and it holds the `facets` id it came from. Null is the normal case: a report somebody sent.
+  --
+  -- It exists because the Delete button needs to tell the two apart, and `note` cannot do that
+  -- job however carefully it is worded. `note` is free text a stranger types, this table is
+  -- publicly readable, so a marker in a note is discoverable and then forgeable — and a forged
+  -- one would turn somebody's real complaint into a row the maintainer is offered a Delete
+  -- button for. The insert policy below is what makes this column unforgeable: anon may insert
+  -- a report and may never claim it is a copy.
+  copied_from uuid,
+
   constraint reports_pieces_size check (pg_column_size(pieces) < 65536),
   constraint reports_outlines_size check (pg_column_size(outlines) < 2097152)
 );
@@ -50,6 +61,7 @@ create table if not exists public.reports (
 -- above leaves an existing table alone, column list and all. Idempotent, so this file stays
 -- something you can paste whole into the SQL editor and run twice.
 alter table public.reports add column if not exists resolved_at timestamptz;
+alter table public.reports add column if not exists copied_from uuid;
 
 create index if not exists reports_created_idx on public.reports (created_at desc);
 
@@ -61,9 +73,14 @@ drop policy if exists reports_select_public on public.reports;
 create policy reports_select_public on public.reports
   for select to anon, authenticated using (true);
 
+-- `copied_from is null` is the load-bearing half. Anybody holding the anon key may send a
+-- report, which is the point of the table, but nobody holding it may say a report was copied
+-- from the gallery — because that is the claim the Delete button acts on. Only the dev server,
+-- with the service role key, can set it, and the service role is not subject to this policy.
 drop policy if exists reports_insert_public on public.reports;
 create policy reports_insert_public on public.reports
-  for insert to anon, authenticated with check (jsonb_array_length(pieces) >= 1);
+  for insert to anon, authenticated
+  with check (jsonb_array_length(pieces) >= 1 and copied_from is null);
 
 grant select, insert on public.reports to anon, authenticated;
 
@@ -73,10 +90,11 @@ grant select, insert on public.reports to anon, authenticated;
 -- before this line `anon` held the update privilege here, and the only thing refusing a write
 -- was the absence of a policy.
 --
--- Measured rather than assumed. A missing privilege answers `403 permission denied`; row-level
--- security filtering every candidate row answers `204` and changes nothing. Both this table
--- and `facets` answered 204, so the privilege was there and the policies were doing all the
--- work. Nothing was ever writable that should not have been — there is no update policy — but
+-- Measured rather than assumed, and the two answers are easy to tell apart: row-level security
+-- filtering every candidate row answers `204` and changes nothing, while a missing privilege
+-- answers `42501`, which PostgREST sends as `401` — not the 403 you might expect, and not worth
+-- guessing at, which is the reason for saying it here. Both this table and `facets` answered
+-- 204, so the privilege was there and the policies were doing all the work. Nothing was ever writable that should not have been — there is no update policy — but
 -- one layer was claiming to be two, and this is the layer that survives somebody adding a
 -- policy later for a reason that seemed good at the time.
 --
