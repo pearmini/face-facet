@@ -24,10 +24,10 @@ function convexity(points) {
   return hull > 0 ? Math.min(1, polygonArea(points) / hull) : 1;
 }
 
-// How much of a lobe may be hole before merging refuses to build it. Both tests have to fail
-// for a merge to be refused and each answers a different objection: `hole` is the absolute
-// floor, below which the ground covered could not have been drawn as a shape anyway, and
-// HOLLOW is the share, which is what tells a face from a gap between curls. The two holes are
+// How much of a lobe may be hole before merging refuses to build it. A merge is refused only
+// when both figures are exceeded, and each answers a different objection: `hole` is the
+// absolute floor, below which the ground covered could not have been drawn as a shape anyway,
+// and HOLLOW is the share, which is what tells a face from a gap between curls. The two holes are
 // nothing alike in proportion even where they are comparable in size — the reported face took
 // 36% of the lobe that wrapped it, while the largest hole in any fixture, a gap in
 // `portraitCurls`'s hair at 5966px2, takes far less of its own. Measured by sweeping: at a
@@ -42,10 +42,16 @@ const HOLLOW = 0.25;
 function swallows(points, keepOut, hole) {
   const outline = convexHull(points);
   if (outline.length < 3) return false;
+  const room = polygonArea(points) * HOLLOW;
   let taken = 0;
-  for (const ring of keepOut) taken += overlapArea(outline, [ring]);
-  return taken > hole && taken > polygonArea(points) * HOLLOW;
+  for (const ring of keepOut) {
+    taken += overlapArea(outline, [ring]);
+    if (taken > hole && taken > room) return true;
+  }
+  return false;
 }
+
+
 
 function edgeKey(a, b) {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
@@ -141,6 +147,14 @@ export function decompose(rings, {solidity = 0.9, hole = 0} = {}) {
   // is given. Merging has to refuse those, and convexity alone does not: a fall of hair down
   // both sides of a face closes under the chin and the horseshoe left behind scores 0.688,
   // comfortably clear of the bar, so the merge built it and the hair was drawn across the face.
+  // Only the holes over the floor on their own. The early-out above weighs a region's holes
+  // together and this weighs them one at a time, which is a difference worth naming: a region
+  // with several holes each just under the floor is let through here and would not be let
+  // through there. Taking every hole instead, so that the two agree, was tried and is not
+  // worth it — `portraitCurls` has a handful of small ones, a merged lobe's hull overlaps most
+  // of their boxes, and the arithmetic went from 443ms to 1094ms for an answer that did not
+  // change on any picture. The holes that matter here are the ones a lobe could be drawn
+  // across, and those are not the small ones.
   const keepOut = rings.slice(1).filter((ring) => polygonArea(ring) > hole);
 
   let pieces = [];
@@ -159,7 +173,7 @@ export function decompose(rings, {solidity = 0.9, hole = 0} = {}) {
         owner.get(key).push(p);
       }
     }
-    let best = null;
+    const able = [];
     for (const [key, list] of owner) {
       if (list.length !== 2) continue;
       const [a, b] = list;
@@ -173,9 +187,22 @@ export function decompose(rings, {solidity = 0.9, hole = 0} = {}) {
       const points = ringPoints(joined, vertices);
       const score = convexity(points);
       if (score < solidity) continue;
-      if (keepOut.length && swallows(points, keepOut, hole)) continue;
-      // Dissolve the edge that leaves the roundest piece, so lobes grow evenly.
-      if (!best || score > best.score) best = {a, b, joined, score};
+      able.push({a, b, joined, score, points});
+    }
+    // Dissolve the edge that leaves the roundest piece, so lobes grow evenly — and where a
+    // region has a hole, the roundest piece that is not mostly hole.
+    //
+    // Asked in this order rather than as one more filter in the loop above. Only the winner's
+    // answer is ever used, and clipping a hull against a hole is the expensive part of this
+    // file: tested on every candidate it doubled the arithmetic on any picture with a hole
+    // (`portraitCurls` 207ms to 443ms, and a box filter only brought that to 389ms), while in
+    // score order it is one or two candidates a pass instead of ninety.
+    able.sort((x, y) => y.score - x.score);
+    let best = null;
+    for (const option of able) {
+      if (keepOut.length && swallows(option.points, keepOut, hole)) continue;
+      best = option;
+      break;
     }
     if (!best) break;
     pieces = pieces.filter((_, i) => i !== best.a && i !== best.b).concat([best.joined]);
