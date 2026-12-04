@@ -158,21 +158,19 @@ const FEATURES = steps.lobes.filter((shape) => shape.feature);
 const STEPS = [
   {
     title: "Pick a photograph",
-    // The only credit on the page, and it sits on the thing being credited rather than in a
-    // footer under six pictures that owe it nothing. `alt` is empty because the picture is
-    // decorative in context, so the name a screen reader reads has to come from the link.
-    art: (
-      <a
-        className="step__credit"
-        title="Photograph from Pexels"
-        href={PEXELS}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="The source photograph, on Pexels"
-      >
-        <img className="step__art" src={photo} alt="" />
-      </a>
+    // The only credit on the page, and it is a word rather than the picture. Wrapping the
+    // photograph itself gave a link that looked exactly like a picture: nothing said it could
+    // be clicked, and the first thing anyone asked about it was whether it was a link at all.
+    // A word that is underlined does not have that problem.
+    heading: (
+      <>
+        Pick a{" "}
+        <a className="step__link" href={PEXELS} target="_blank" rel="noopener noreferrer">
+          photograph
+        </a>
+      </>
     ),
+    art: <img className="step__art" src={photo} alt="" />,
   },
   {
     title: "Segmentation and feature extraction",
@@ -215,7 +213,10 @@ export default function AboutPage() {
               <li className="step" key={step.title}>
                 <h2 className="step__title">
                   <span className="step__number">{i + 1}</span>
-                  {step.title}
+                  {/* One element, not a bare string: the heading is a flex row, so a title
+                      containing markup would split into an item per node and take the row's
+                      gap between its own words. */}
+                  <span className="step__label">{step.heading ?? step.title}</span>
                 </h2>
                 <div className="step__frame">{step.art}</div>
               </li>

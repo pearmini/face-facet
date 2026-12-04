@@ -606,37 +606,29 @@
   gap: 1.25rem;
 }
 
+/* No border and no box. Six outlined cards on a page whose pictures are themselves mostly
+   outlines made the page read as a grid of frames; the gap between them separates them well
+   enough, and what is left is the pictures. */
 .step {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 1.3rem 1.3rem 1.5rem;
-  /* The card is the frame now, so the picture inside it carries no border of its own. */
-  background: var(--paper);
+  gap: 0.75rem;
 }
 
-/* The one card whose picture is a link. It has to carry the frame's own size, or the anchor
-   collapses to the height of an inline box and the photograph hangs out of the bottom. */
-.step__credit {
-  display: block;
-  width: 100%;
-  height: 100%;
+/* The one link among the titles. It has to look like one, which is the whole reason it moved
+   off the photograph and onto the word. */
+.step__label {
+  min-width: 0;
 }
 
-/* The picture is the only credit on the page, so it has to look like something you can click.
-   It carries no underline and no caption, which left a link that only a mouse hovering by
-   accident would ever find. */
-.step__credit:hover .step__art {
-  opacity: 0.88;
+.step__link {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
-/* Drawn inside the photograph rather than around it. The frame clips its overflow to keep the
-   corners rounded, so the global 2px-outside ring landed under that clip and a keyboard user
-   had no way to tell the picture was focused at all. */
-.step__credit:focus-visible {
-  outline-offset: -4px;
+.step__link:hover {
+  text-decoration-thickness: 2px;
 }
 
 /* The picture keeps the photograph's own proportions in every card, so six different kinds of
