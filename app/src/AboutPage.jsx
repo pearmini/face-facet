@@ -43,7 +43,7 @@ function Frame({children}) {
  * `evenodd`, because the holes are the point. The face is a hole in the hair, and that void is
  * why the finished portrait reads as a face at all despite nothing ever drawing one.
  */
-function Traced({masks, stroke = 0}) {
+function Traced({masks, features, stroke = 0}) {
   return (
     <Frame>
       {masks.map((entry) => (
@@ -59,6 +59,19 @@ function Traced({masks, stroke = 0}) {
           strokeWidth={stroke || undefined}
         />
       ))}
+      {/* The eyes, noses and mouths, which are not segmented and not traced: the landmarker
+          hands them over already drawn, as circles and ellipses, and they pass through every
+          stage below untouched. They are here because the step is named for extracting them
+          and a picture without them would be a head with no face in it. */}
+      {features.filter(isDrawable).map((shape, i) => {
+        const paint = colorOf(shape, palette);
+        const {name, attributes} = shapeNode(shape, {fill: paint, strokeWidth: stroke || 2});
+        return createElement(name, {
+          key: `feature-${i}`,
+          ...reactAttributes(attributes),
+          ...(stroke ? {fill: "none", stroke: paint, strokeWidth: shape.thickness ?? stroke} : {}),
+        });
+      })}
     </Frame>
   );
 }
@@ -88,6 +101,29 @@ function Outlines({shapes, width}) {
   );
 }
 
+// The geometry the library actually returns: every shape carved into pieces, every cut opened
+// into a seam, nothing overlapping anything. One ink, because colour is not among the things it
+// returns — drawn in the palette this was almost exactly the painted card beside it, same shapes
+// and same hues, which read as the page repeating itself rather than as the division it shows.
+const INK = "#141414";
+
+function Flat({shapes}) {
+  return (
+    <Frame>
+      {shapes.filter(isDrawable).map((shape, i) => {
+        // `shapeNode` and nothing after it: a hollow lens is a ring because that function sets
+        // its fill to none, and overriding the fill here filled the glasses in as two blobs.
+        const {name, attributes} = shapeNode(shape, {fill: INK, strokeWidth: 2});
+        return createElement(name, {key: i, ...reactAttributes(attributes)});
+      })}
+    </Frame>
+  );
+}
+
+// The landmarker's own shapes, lifted off the first stage that carries them. They are identical
+// at every stage, so which one they are read from does not matter.
+const FEATURES = steps.lobes.filter((shape) => shape.feature);
+
 // Six cards, each a title and a picture, and nothing else. The pipeline has more stages than
 // this and the dev page shows all of them; a visitor wants the shape of the idea, so the choice
 // of corners is merged into the shuffle that follows it.
@@ -97,24 +133,24 @@ function Outlines({shapes, width}) {
 // beside them was read instead of them.
 const STEPS = [
   {
-    title: "A photograph goes in",
+    title: "Pick a photograph",
     art: <img className="step__art" src={photo} alt="" />,
   },
   {
-    title: "Every pixel gets a label",
-    art: <Traced masks={steps.masks} />,
+    title: "Segmentation and feature extraction",
+    art: <Traced masks={steps.masks} features={FEATURES} />,
   },
   {
-    title: "Each label becomes an outline",
-    art: <Traced masks={steps.masks} stroke={4} />,
+    title: "Extract outlines from masks",
+    art: <Traced masks={steps.masks} features={FEATURES} stroke={4} />,
   },
   {
-    title: "Each region breaks into lobes",
-    art: <Outlines shapes={steps.lobes} width={5} />,
-  },
-  {
-    title: "Each lobe becomes a few corners",
+    title: "Simplify the outlines",
     art: <Outlines shapes={steps.shapes} width={6} />,
+  },
+  {
+    title: "Split into pieces, without overlap",
+    art: <Flat shapes={steps.pieces} />,
   },
   {
     title: "And then it is painted",
