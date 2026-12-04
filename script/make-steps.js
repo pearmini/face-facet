@@ -2,25 +2,43 @@
 //
 //   node script/make-steps.js [fixture]
 //
-// The page shows five steps and four of them are geometry, so the geometry is baked here rather
+// The page shows six steps and five of them are geometry, so the geometry is baked here rather
 // than computed in the browser: `facePieces` is fast but it is the library, and a page that only
 // explains the library should not have to load it to draw a picture of itself. What ships is a
 // few kilobytes of coordinates.
 //
-// `portraitPair` by default, and the choice is not aesthetic. It is the only photograph in
-// test/images whose licence is recorded — Pexels, free to use, see test/images/SOURCES.md — and
-// step one is the photograph. Every other fixture predates that file with its provenance
-// unrecorded, which is fine for a test folder and not fine for a public page.
+// `portraitPair`, and the choice is not aesthetic. It is the only photograph in test/images
+// whose licence is recorded — Pexels, free to use, see test/images/SOURCES.md — and step one is
+// the photograph. Every other fixture predates that file with its provenance unrecorded, which
+// is fine for a test folder and not fine for a public page.
 
 import {readFileSync, writeFileSync} from "node:fs";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {facePieces} from "../src/shapes.js";
 import {simplifyTo} from "../src/simplify.js";
+import {polygonArea} from "../src/polygon.js";
 import {toRecord} from "../app/src/lib/record.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const name = process.argv[2] ?? "portraitPair";
+
+// The fixture is an argument so that trying another one is one word rather than an edit, and it
+// is checked because the first card is a photograph this script does not write. `app/src/assets`
+// holds `pair.jpg` and nothing else, so baking a different fixture would publish one person's
+// photograph over another person's geometry and say nothing about it. Pointing it elsewhere
+// means copying that fixture's image in and recording its licence in test/images/SOURCES.md
+// first — which is the work, not this line.
+const PHOTOGRAPHED = "portraitPair";
+const name = process.argv[2] ?? PHOTOGRAPHED;
+if (name !== PHOTOGRAPHED) {
+  console.error(
+    `make-steps: the page's first card is app/src/assets/pair.jpg, which is ${PHOTOGRAPHED}.\n` +
+      `Baking ${name} would show that photograph above ${name}'s geometry.\n` +
+      `To change the worked example: copy the new fixture's image into app/src/assets, record\n` +
+      `its licence in test/images/SOURCES.md, point AboutPage.jsx at it, and update PHOTOGRAPHED.`,
+  );
+  process.exit(1);
+}
 const outline = JSON.parse(readFileSync(join(root, "test/fixtures", `${name}.outline.json`), "utf8"));
 const options = outline.options ?? {};
 
@@ -80,16 +98,36 @@ const reduce = (ring) => {
   return kept.map(([x, y]) => [Math.round(x), Math.round(y)]);
 };
 
+// Speckle in a mask traces as its own part — `shapes.js` found a pair of glasses coming back
+// as two lenses and a dot a pixel across — and it drops anything this much smaller than the
+// biggest part of the same region. The same bar here, so the two cards cannot show a part the
+// pipeline threw away. Measured before the ring is reduced, on the ring as traced.
+//
+// Ellipse regions only, which is the only place `shapes.js` applies it. A contour's parts are
+// all kept there and weeded much later, by area against the whole picture, after simplifying
+// and separating have changed what they are worth. Applied to contours here as well it took
+// the hair from fourteen parts to one, which is a different picture and not a truer one.
+const SPECKLE = 0.05;
+
 const masks = outline.regions
   .filter((region) => region.rings?.length && region.mask)
-  .map((region) => ({
-    region: region.name,
-    // A part whose outer ring is under three points cannot be filled. `shapes.js` drops those
-    // too, at `rings?.[0]?.length >= 3`, and for the same reason.
-    parts: lift(region.rings, region.mask)
-      .map((rings) => rings.map(reduce))
-      .filter((rings) => rings[0]?.length >= 3),
-  }))
+  .map((region) => {
+    // The pulled-in tracing where there was an inset, and the outline as traced where there was
+    // not, exactly as `shapes.js` chooses between them. Reading `rings` unconditionally would
+    // have put the as-traced edge in these two cards and the pulled-in one in the card after,
+    // which is the one pair on the page claimed to be the same outline at two levels of detail.
+    const parts = lift(region.pulled ?? region.rings, region.mask).filter((rings) => rings[0]?.length >= 3);
+    const floor = region.type === "ellipse" ? Math.max(...parts.map((rings) => polygonArea(rings[0])), 0) * SPECKLE : 0;
+    return {
+      region: region.name,
+      // A part whose outer ring is under three points cannot be filled, before or after the
+      // reduction. `shapes.js` drops those too, at `rings?.[0]?.length >= 3`.
+      parts: parts
+        .filter((rings) => polygonArea(rings[0]) >= floor)
+        .map((rings) => rings.map(reduce).filter((ring) => ring.length >= 3))
+        .filter((rings) => rings[0]?.length >= 3),
+    };
+  })
   .filter((entry) => entry.parts.length);
 
 const record = toRecord({
@@ -132,19 +170,27 @@ const steps = {
   fixture: name,
   width: record.width,
   height: record.height,
-  // Named for what the step shows, not for the stage it came from: `placements` and `shapes` are
-  // two stages of one idea on this page — a lobe becomes a few corners, and then those corners
-  // give way to open a seam — and the page merges them into one picture.
+  // Three stages, one per card that is not the photograph: the traced regions (drawn filled and
+  // then stroked, for two cards), the lobes they split into, and the finished pieces.
+  //
+  // `stages.shapes` is deliberately not among them. The page showed it for one commit and now
+  // draws the lobes instead — the lobes are the simplified outline the card is named for — and
+  // it was still being written out afterwards, two kilobytes of the file for nothing to read.
   masks,
   lobes: outlined(stages.lobes),
-  shapes: outlined(stages.shapes),
   pieces: record.pieces,
   paletteDomain: record.palette_domain,
 };
 
 const text = `${JSON.stringify(steps)}\n`;
 writeFileSync(join(root, "app/src/steps.json"), text);
+// Every number `counts` holds, so none of them is computed and then dropped on the floor: this
+// line is the only place they are read, and it is what says at a glance whether a rebake moved
+// anything.
 console.log(
-  `app/src/steps.json     ${name}  ${counts.coordinates} coordinates, ${counts.maskParts} mask parts, ${counts.regions} regions, ${counts.traced} traced, ${steps.lobes.length} lobes, ${steps.shapes.length} shapes, ` +
-    `${steps.pieces.length} pieces  ${(text.length / 1024).toFixed(1)} KB`,
+  `app/src/steps.json  ${name}  ${(text.length / 1024).toFixed(1)} KB\n` +
+    Object.entries(counts)
+      .map(([key, value]) => `  ${key.padEnd(12)}${value}`)
+      .join("\n") +
+    `\n  ${"pieces".padEnd(12)}${steps.pieces.length}`,
 );
