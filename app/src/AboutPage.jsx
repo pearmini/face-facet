@@ -37,9 +37,23 @@ function reactAttributes(attributes) {
   );
 }
 
+// Room around the drawing, in the picture's own units.
+//
+// Separation pushes shapes outward and the traced hair runs off the top of the frame to begin
+// with, so at the photograph's exact bounds the line work was cut off against the card edge —
+// most visibly on the coat, which left the frame on the left and came back at the bottom.
+//
+// Taken as a fraction of each side rather than a flat number of pixels, so the padded box keeps
+// the photograph's proportions exactly and the drawing does not letterbox inside a frame whose
+// `aspect-ratio` is still 900 / 735.
+const PAD = 0.05;
+
+export const padded = (width, height) =>
+  [-width * PAD, -height * PAD, width * (1 + 2 * PAD), height * (1 + 2 * PAD)].join(" ");
+
 function Frame({children}) {
   return (
-    <svg viewBox={`0 0 ${steps.width} ${steps.height}`} className="step__art" aria-hidden="true">
+    <svg viewBox={padded(steps.width, steps.height)} className="step__art" aria-hidden="true">
       {children}
     </svg>
   );
@@ -190,7 +204,7 @@ const STEPS = [
   },
   {
     title: "Apply watercolor style",
-    art: <Watercolor card={steps} id="about" className="step__art" fit="xMidYMid meet" />,
+    art: <Watercolor card={steps} id="about" className="step__art" fit="xMidYMid meet" viewBox={padded(steps.width, steps.height)} />,
   },
 ];
 

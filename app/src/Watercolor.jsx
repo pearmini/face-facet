@@ -19,8 +19,10 @@ import {
  * wrong — "writing the circle/ellipse/polygon ladder out again here was a third copy, and the
  * one nothing checked" — and a fourth was about to be written.
  *
- * `className` and `fit` are the only things the gallery had hard-coded that another caller
- * needs differently: a card crops to a square, while a step on a page is shown whole.
+ * `className`, `fit` and `viewBox` are the only things the gallery had hard-coded that another
+ * caller needs differently: a card crops to a square, while a step on a page is shown whole and
+ * wants room around it so that separation pushing a piece past the picture's edge does not cut
+ * it off against the frame.
  */
 
 
@@ -48,7 +50,7 @@ function reactAttributes(attributes) {
 //
 // Drawing from `pieces` rather than from a saved image means there is no snapshot to take,
 // nothing to upload, and nothing to go stale if the renderer changes.
-export default function Watercolor({card, id, className = "card__art", fit = "xMidYMin slice"}) {
+export default function Watercolor({card, id, className = "card__art", fit = "xMidYMin slice", viewBox}) {
   const palette = makePalette(Array.isArray(card.paletteDomain) ? card.paletteDomain : undefined);
   // Anyone can insert a row, and this is the query every visitor runs. A piece missing the
   // fields for its own type used to throw during render, which blanked the entire grid — the
@@ -56,7 +58,7 @@ export default function Watercolor({card, id, className = "card__art", fit = "xM
   const pieces = Array.isArray(card.pieces) ? card.pieces.filter(isDrawable) : [];
   return (
     <svg
-      viewBox={`0 0 ${card.width > 0 ? card.width : 1} ${card.height > 0 ? card.height : 1}`}
+      viewBox={viewBox ?? `0 0 ${card.width > 0 ? card.width : 1} ${card.height > 0 ? card.height : 1}`}
       /* `slice` is SVG's `object-fit: cover`: fill the square and crop the overflow, rather
          than the default `meet`, which letterboxes and leaves bands of paper. Anchored to the
          TOP rather than the middle, because a face sits in the upper part of a portrait — a
