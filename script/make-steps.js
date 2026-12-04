@@ -116,7 +116,13 @@ const masks = outline.regions
     // not, exactly as `shapes.js` chooses between them. Reading `rings` unconditionally would
     // have put the as-traced edge in these two cards and the pulled-in one in the card after,
     // which is the one pair on the page claimed to be the same outline at two levels of detail.
-    const parts = lift(region.pulled ?? region.rings, region.mask).filter((rings) => rings[0]?.length >= 3);
+    //
+    // Contours only, because that is the only branch of `shapes.js` that looks at `pulled` —
+    // its ellipse branch reads `rings` whatever the inset. An ear drawn from its pulled-in
+    // tracing here and from its as-traced one in the card after would be exactly the drift
+    // this is meant to prevent, pointing the other way.
+    const traced = region.type === "contour" ? (region.pulled ?? region.rings) : region.rings;
+    const parts = lift(traced, region.mask).filter((rings) => rings[0]?.length >= 3);
     const floor = region.type === "ellipse" ? Math.max(...parts.map((rings) => polygonArea(rings[0])), 0) * SPECKLE : 0;
     return {
       region: region.name,
