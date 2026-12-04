@@ -264,9 +264,11 @@ The camera frame is drawn, measured and discarded in the browser. No photograph 
 stored or sent, in any form, at any size. What a saved portrait holds is `outlines` and the
 pieces derived from them — enough to draw the picture again, not enough to recover the face.
 
-The one photograph this project publishes is the pair at the top of this page and on `/about`,
-which is a [Pexels](https://www.pexels.com/photo/two-women-smiling-3225723/) photograph, not
-anybody's capture.
+The only photograph the app ever shows you is the pair at the top of this page and on
+`/about`, which is a [Pexels](https://www.pexels.com/photo/two-women-smiling-3225723/)
+photograph, not anybody's capture. The test fixtures in
+[`test/images/`](./test/images/SOURCES.md) are stock photographs too, each credited there, and
+none of them is of anybody connected to this project.
 
 ## License
 
