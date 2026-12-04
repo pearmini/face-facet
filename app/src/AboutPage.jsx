@@ -172,13 +172,23 @@ function Flat({shapes}) {
 // The landmarker's own shapes, lifted off the first stage that carries them. They are identical
 // at every stage, so which one they are read from does not matter.
 //
-// Minus anything the segmenter also traced, which is the lenses: those arrive in `masks` and
+// Minus anything the segmenter also labels, which is the lenses: those arrive in `masks` and
 // would otherwise be drawn a second time, as the fitted ellipse on top of its own ring. The
-// test is the region's presence among the masks rather than its name, so a segmenter that one
-// day labels something else the landmarker also reports needs no change here.
-const TRACED_REGIONS = new Set(steps.masks.map((entry) => feature(entry.region)));
+// test is what the region is rather than what it is called, so a segmenter that one day labels
+// something else the landmarker also reports needs no change here.
+//
+// `feature()` rather than the exact name, which is deliberate and is worth the paragraph.
+//
+// On this fixture the segmenter found three lens blobs, not four: `rightGlass#2` has no rings
+// at all. The fourth lens is mirrored across from its pair by `pairLenses`, and that runs in
+// `shapes.js` — below the determinism line, inside `facePieces`. So cards two and three draw
+// three lenses and cards four to six draw four, and that is not an inconsistency to fix: it is
+// the page showing a lens that does not exist yet at the stage it is describing. Matching the
+// exact name would leak that mirrored ellipse into the segmentation cards, where it would be
+// the one shape on them the segmenter never produced.
+const TRACED_FEATURES = new Set(steps.masks.map((entry) => feature(entry.region)));
 
-const FEATURES = steps.lobes.filter((shape) => shape.feature && !TRACED_REGIONS.has(feature(shape.region)));
+const FEATURES = steps.lobes.filter((shape) => shape.feature && !TRACED_FEATURES.has(feature(shape.region)));
 
 // Six cards, each a title and a picture, and nothing else. The pipeline has more stages than
 // this and the dev page shows all of them; a visitor wants the shape of the idea, so the two
@@ -199,9 +209,15 @@ const FEATURES = steps.lobes.filter((shape) => shape.feature && !TRACED_REGIONS.
 // start numbering from one again.
 const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 
+// What each card is, for somebody who cannot see it.
+//
+// The pictures are the whole page — there is no prose under them to fall back on — so without
+// these the page is six titles and nothing else. The description is of the drawing rather than
+// of the step, since the title already says what the step is.
 const STEPS = [
   {
     title: "Pick a photograph",
+    alt: "A photograph of two young women side by side against trees, one in dark-rimmed glasses and a denim jacket, one in thin gold glasses.",
     // The only credit on the page, and it is a word rather than the picture. Wrapping the
     // photograph itself gave a link that looked exactly like a picture: nothing said it could
     // be clicked, and the first thing anyone asked about it was whether it was a link at all.
@@ -218,23 +234,36 @@ const STEPS = [
   },
   {
     title: "Segmentation and feature extraction",
+    alt: "The same two people as flat silhouettes: teal hair, orange necks, one purple field of clothing behind them both, with small circles and ellipses marking the irises, noses, mouths and lenses.",
     art: <Traced masks={steps.masks} features={FEATURES} />,
   },
   {
     title: "Extract outlines from masks",
+    alt: "The same shapes again, now drawn only as thin outlines, so the silhouettes are hollow.",
     art: <Traced masks={steps.masks} features={FEATURES} stroke={4} />,
   },
   {
     title: "Simplify the outlines",
+    alt: "The same outlines reduced to a few dozen long straight edges, the hair now a handful of angular lobes.",
     art: <Outlines shapes={steps.lobes} width={5} />,
   },
   {
     title: "Split into pieces, without overlap",
+    alt: "Two dozen separate flat pieces in a single black ink — triangles and wedges with a white gap between each one — still reading as two heads and two shoulders.",
     art: <Flat shapes={steps.pieces} />,
   },
   {
     title: "Apply watercolor style",
-    art: <Watercolor card={steps} id="about" className="step__art" fit="xMidYMid meet" viewBox={padded(steps.width, steps.height)} />,
+    alt: "The same pieces painted: blue hair, coral clothing, yellow and pink features, each shape washed with a watercolour texture.",
+    art: (
+      <Watercolor
+        card={steps}
+        id="about"
+        className="step__art"
+        fit="xMidYMid meet"
+        viewBox={padded(steps.width, steps.height)}
+      />
+    ),
   },
 ];
 
@@ -252,7 +281,7 @@ export default function AboutPage() {
         <div className="about">
           {/* No heading and no standfirst. The bar already says where you are, and the six
               pictures say the rest; a title above them was a label on a label. */}
-          <ol className="steps">
+          <ol className="steps" style={{"--step-ratio": `${steps.width} / ${steps.height}`}}>
             {STEPS.map((step, i) => (
               <li className="step" key={step.title}>
                 <h2 className="step__title">
@@ -262,7 +291,11 @@ export default function AboutPage() {
                       gap between its own words. */}
                   <span className="step__label">{step.heading ?? step.title}</span>
                 </h2>
-                <div className="step__frame">{step.art}</div>
+                {/* The label belongs here rather than on each `<svg>`: `Frame` is used twice
+                    by one card in two of the six, and the picture is one picture. */}
+                <div className="step__frame" role="img" aria-label={step.alt}>
+                  {step.art}
+                </div>
               </li>
             ))}
           </ol>

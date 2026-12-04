@@ -583,10 +583,8 @@
 
 /* The "How it works" page.
  *
- * A column rather than the gallery's grid: these are five steps in an order, and a grid would
- * invite the eye to wander between them. Wide enough for the picture and its paragraphs side by
- * side on a desktop, stacking under each other on a phone where side-by-side would leave both
- * too narrow to read. */
+ * Wider than the gallery's sheet, because the six pictures are the page and they want the room.
+ * The grid itself is `.steps` below. */
 .about {
   max-width: 72rem;
   margin: 0 auto;
@@ -595,8 +593,8 @@
 
 /* Three across and two down on a wide screen, which is the shape the whole pipeline fits in:
    six steps is the first count that makes a rectangle, and a reader can hold six pictures at
-   once in a way they cannot hold six screens of scrolling. Each card is a title, a picture and
-   two or three sentences, in that order, so the eye can run along the titles alone. */
+   once in a way they cannot hold six screens of scrolling. Each card is a numbered title and a
+   picture, nothing else, so the eye can run along the titles alone. */
 .steps {
   list-style: none;
   margin: 1.75rem 0 0;
@@ -636,9 +634,13 @@
 
 /* The picture keeps the photograph's own proportions in every card, so six different kinds of
    picture — a photograph, a segmentation, two of line work, one of flat colour and one painted
-   — line up with each other and the difference between them is the only thing that moves. */
+   — line up with each other and the difference between them is the only thing that moves.
+
+   The ratio comes from the page, which reads it off the baked geometry, so rebaking at another
+   size cannot leave this hardcoded to the old one and letterbox all six cards. The literal is
+   the fallback only. */
 .step__frame {
-  aspect-ratio: 900 / 735;
+  aspect-ratio: var(--step-ratio, 900 / 735);
   display: grid;
   place-items: stretch;
   overflow: hidden;
