@@ -280,27 +280,6 @@ Fetches both models without asking them to look at anything. It exists because t
 warm them up through `traceFace`: a blank canvas finds no face, so it returns before reaching the
 segmenter — which is the model worth warming.
 
-## Tech stack
-
-| Layer   | Tools                                                                                                                                                                                                                                                                                                                                   |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Library | Plain ESM, no framework. [`d3-contour`](https://d3js.org/d3-contour) marching squares, [`polygon-clipping`](https://github.com/mfogel/polygon-clipping), [`earcut`](https://github.com/mapbox/earcut), [`d3-random`](https://d3js.org/d3-random) seeded                                                                                 |
-| Vision  | [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) Face Landmarker (float16) · [`Xenova/face-parsing`](https://huggingface.co/Xenova/face-parsing) through [transformers.js](https://huggingface.co/docs/transformers.js), WebGPU where there is one and WASM otherwise, `fp32` either way |
-| App     | React 19, React Router 7, Vite 6, [Rough.js](https://roughjs.com/) for the watercolour wash                                                                                                                                                                                                                                             |
-| Gallery | [Supabase](https://supabase.com/) — Postgres, anon key in the browser, Row Level Security; a `facefacet_browser_id` in `localStorage` so you can delete only your own                                                                                                                                                                   |
-| Build   | Rollup for the UMD bundle, Vercel for the app                                                                                                                                                                                                                                                                                           |
-
-Both models run **in the browser**. No server-side vision, no API key, no upload.
-
-## Routes
-
-| Path         | What is there                                       |
-| ------------ | --------------------------------------------------- |
-| `/`          | Point the camera, take a frame, watch it come apart |
-| `/gallery`   | **Examples**, then **From the community**           |
-| `/about`     | The six pictures, one photograph, no prose          |
-| `/facet/:id` | One saved portrait, with a link to share            |
-
 ## Privacy
 
 The camera frame is drawn, measured and discarded in the browser. No photograph is produced,
