@@ -658,19 +658,18 @@
   font-weight: 650;
   line-height: 1.35;
   display: flex;
-  gap: 0.6rem;
+  gap: 0.35rem;
   align-items: baseline;
 }
 
 /* The number reads as part of its own title rather than as a marker beside it: same face, same
    size, same weight, same colour, and the heading sets all four. It keeps its own flex item so
    the titles still start at one place down the column. */
+/* A full stop after the numeral, and the gap down to one word space. The heading reads as a
+   sentence now — "I. Pick a photograph" — which is what a full stop asks for, so the numerals
+   no longer sit in a column of their own and the titles start where their own numeral ends. */
 .step__number {
   flex: none;
-  /* Wide enough for the widest numeral on the page, so the titles all begin at one place down
-     the column. Arabic digits were the same width as each other and needed no such rule; `III`
-     against `I` is a third of an em of drift between one card and the next. */
-  min-width: 1.7rem;
 }
 
 /* Two across, then one. The card's proportions are fixed by the picture inside it, so the

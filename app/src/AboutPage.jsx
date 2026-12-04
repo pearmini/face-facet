@@ -232,7 +232,7 @@ export default function AboutPage() {
             {STEPS.map((step, i) => (
               <li className="step" key={step.title}>
                 <h2 className="step__title">
-                  <span className="step__number">{ROMAN[i] ?? i + 1}</span>
+                  <span className="step__number">{ROMAN[i] ?? i + 1}.</span>
                   {/* One element, not a bare string: the heading is a flex row, so a title
                       containing markup would split into an item per node and take the row's
                       gap between its own words. */}
