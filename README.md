@@ -1,6 +1,6 @@
 # Face Facet
 
-**A photograph in. A couple of dozen flat shapes out.**
+**Turn a portrait into shapes, reveal hidden simplicity!**
 
 [![Live demo](https://img.shields.io/badge/demo-facet.bairui.dev-141414?style=for-the-badge)](https://facet.bairui.dev/)
 [![How it works](https://img.shields.io/badge/how%20it%20works-six%20pictures-f6f6f6?style=for-the-badge&color=141414)](https://facet.bairui.dev/about)
