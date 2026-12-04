@@ -7,6 +7,7 @@ import photo from "./assets/pair.jpg";
 import {scaleOrdinal} from "d3-scale";
 import {schemeDark2} from "d3-scale-chromatic";
 import {feature, isDrawable, shapeNode} from "../../shared/watercolor.js";
+import {reactAttributes} from "./lib/reactAttributes.js";
 import "./App.css";
 
 const PEXELS = "https://www.pexels.com/photo/two-women-smiling-3225723/";
@@ -24,18 +25,14 @@ const PEXELS = "https://www.pexels.com/photo/two-women-smiling-3225723/";
 // thing rather than in the drawing of it. The watercolour scale now appears exactly once, on
 // the card that says it is applying it, and the two scales share a domain so a region keeps one
 // colour the whole way down.
-const labels = scaleOrdinal(schemeDark2).domain(steps.paletteDomain);
+//
+// `.unknown` rather than the default. An ordinal scale with no unknown value extends its own
+// domain on a miss, so one region absent from the baked list would both mutate a module-level
+// scale and, past Dark2's eight colours, come back wearing another region's. Every key in the
+// baked geometry is in the domain today; this is so that staying true is not a coincidence.
+const labels = scaleOrdinal(schemeDark2).domain(steps.paletteDomain).unknown("#8a8a8a");
 
 const labelColor = (region) => labels(feature(region));
-
-// React wants `strokeWidth` where SVG says `stroke-width`. Watercolor.jsx converts the same way
-// and for the same reason; this page needs it for the two stages that are drawn as line work and
-// never reach that component.
-function reactAttributes(attributes) {
-  return Object.fromEntries(
-    Object.entries(attributes).map(([key, value]) => [key.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), value]),
-  );
-}
 
 // Room around the drawing, in the picture's own units.
 //
@@ -56,6 +53,21 @@ function Frame({children}) {
     <svg viewBox={padded(steps.width, steps.height)} className="step__art" aria-hidden="true">
       {children}
     </svg>
+  );
+}
+
+// The photograph, through the same padded box as every drawing beside it.
+//
+// As a plain `<img>` filling the frame it was drawn at 1/1 while the five drawings were drawn
+// at 1/1.1, so the first card's heads were a tenth larger than the heads in the card next to
+// it — the one comparison the page most wants the eye to make. An `<image>` inside `Frame` is
+// the same arithmetic by construction rather than a second copy of it that has to be kept in
+// step by hand.
+function Photograph() {
+  return (
+    <Frame>
+      <image href={photo} x={0} y={0} width={steps.width} height={steps.height} />
+    </Frame>
   );
 }
 
@@ -90,10 +102,15 @@ function Traced({masks, features, stroke = 0}) {
           strokeWidth={stroke || undefined}
         />
       ))}
-      {/* The eyes, noses and mouths, which are not segmented and not traced: the landmarker
-          hands them over already drawn, as circles and ellipses, and they pass through every
-          stage below untouched. They are here because the step is named for extracting them
-          and a picture without them would be a head with no face in it. */}
+      {/* The eyes, noses and mouths: the landmarker hands these over already drawn, as circles
+          and ellipses, and they pass through every stage below untouched. They are here
+          because the step is named for extracting them and a picture without them would be a
+          head with no face in it.
+
+          Not the lenses, though they are features too. Glasses come from the segmenter like
+          the hair does, so they are already among the masks above, and drawing them from both
+          sources painted every lens twice — once as its traced ring and once as the ellipse
+          fitted to that ring much later, which is not a thing these two cards have reached. */}
       {features.filter(isDrawable).map((shape, i) => {
         const paint = labelColor(shape.region);
         const {name, attributes} = shapeNode(shape, {fill: paint, strokeWidth: stroke || 2});
@@ -154,7 +171,14 @@ function Flat({shapes}) {
 
 // The landmarker's own shapes, lifted off the first stage that carries them. They are identical
 // at every stage, so which one they are read from does not matter.
-const FEATURES = steps.lobes.filter((shape) => shape.feature);
+//
+// Minus anything the segmenter also traced, which is the lenses: those arrive in `masks` and
+// would otherwise be drawn a second time, as the fitted ellipse on top of its own ring. The
+// test is the region's presence among the masks rather than its name, so a segmenter that one
+// day labels something else the landmarker also reports needs no change here.
+const TRACED_REGIONS = new Set(steps.masks.map((entry) => feature(entry.region)));
+
+const FEATURES = steps.lobes.filter((shape) => shape.feature && !TRACED_REGIONS.has(feature(shape.region)));
 
 // Six cards, each a title and a picture, and nothing else. The pipeline has more stages than
 // this and the dev page shows all of them; a visitor wants the shape of the idea, so the two
@@ -190,7 +214,7 @@ const STEPS = [
         </a>
       </>
     ),
-    art: <img className="step__art" src={photo} alt="" />,
+    art: <Photograph />,
   },
   {
     title: "Segmentation and feature extraction",
