@@ -667,6 +667,10 @@
    the titles still start at one place down the column. */
 .step__number {
   flex: none;
+  /* Wide enough for the widest numeral on the page, so the titles all begin at one place down
+     the column. Arabic digits were the same width as each other and needed no such rule; `III`
+     against `I` is a third of an em of drift between one card and the next. */
+  min-width: 1.7rem;
 }
 
 /* Two across, then one. The card's proportions are fixed by the picture inside it, so the

@@ -169,6 +169,12 @@ const FEATURES = steps.lobes.filter((shape) => shape.feature);
 // No captions, by the same argument that took the two notes out from under the grid: the six
 // pictures are the explanation and a title is enough to say which stage each one is. Prose
 // beside them was read instead of them.
+// Roman, and written out rather than computed: six is the whole range this page will ever
+// need, and a general converter for it would be more code than the six strings it returns.
+// Falls back to the arabic number if a seventh step is ever added, so the page does not quietly
+// start numbering from one again.
+const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
+
 const STEPS = [
   {
     title: "Pick a photograph",
@@ -226,7 +232,7 @@ export default function AboutPage() {
             {STEPS.map((step, i) => (
               <li className="step" key={step.title}>
                 <h2 className="step__title">
-                  <span className="step__number">{i + 1}</span>
+                  <span className="step__number">{ROMAN[i] ?? i + 1}</span>
                   {/* One element, not a bare string: the heading is a flex row, so a title
                       containing markup would split into an item per node and take the row's
                       gap between its own words. */}
