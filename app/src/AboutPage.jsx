@@ -125,8 +125,14 @@ function Flat({shapes}) {
 const FEATURES = steps.lobes.filter((shape) => shape.feature);
 
 // Six cards, each a title and a picture, and nothing else. The pipeline has more stages than
-// this and the dev page shows all of them; a visitor wants the shape of the idea, so the choice
-// of corners is merged into the shuffle that follows it.
+// this and the dev page shows all of them; a visitor wants the shape of the idea, so the two
+// stages between a simplified outline and a finished piece — covering a lobe with three or four
+// corners, then shuffling those covers apart until a seam opens — are left to card five, which
+// shows what they produced rather than them happening.
+//
+// Card four is `stages.lobes` and not `stages.shapes`, which is what makes "simplify" the right
+// word for it: those rings are the traced edge at `ROUGH_POINTS`, 32 points apiece, so the card
+// before it and this one are the same outline at two levels of detail.
 //
 // No captions, by the same argument that took the two notes out from under the grid: the six
 // pictures are the explanation and a title is enough to say which stage each one is. Prose
@@ -146,7 +152,7 @@ const STEPS = [
   },
   {
     title: "Simplify the outlines",
-    art: <Outlines shapes={steps.shapes} width={6} />,
+    art: <Outlines shapes={steps.lobes} width={5} />,
   },
   {
     title: "Split into pieces, without overlap",
