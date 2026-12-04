@@ -247,9 +247,14 @@ export default function App() {
       <Bar
         onHome={goHome}
         right={
-          <Link className="bar__link" to="/gallery">
-            Gallery
-          </Link>
+          <>
+            <Link className="bar__link" to="/gallery">
+              Gallery
+            </Link>
+            <Link className="bar__link" to="/about">
+              About
+            </Link>
+          </>
         }
       />
 
