@@ -4,12 +4,26 @@ import Bar from "./Bar.jsx";
 import Watercolor from "./Watercolor.jsx";
 import steps from "./steps.json";
 import photo from "./assets/pair.jpg";
-import {colorOf, isDrawable, makePalette, shapeNode} from "../../shared/watercolor.js";
+import {scaleOrdinal} from "d3-scale";
+import {schemeDark2} from "d3-scale-chromatic";
+import {colorOf, feature, isDrawable, makePalette, shapeNode} from "../../shared/watercolor.js";
 import "./App.css";
+
+const PEXELS = "https://www.pexels.com/photo/two-women-smiling-3225723/";
 
 const palette = makePalette(steps.paletteDomain);
 
-const regionColor = (region) => colorOf({region}, palette);
+// A second palette, for the two cards that show what the models produced.
+//
+// Those cards were drawn in the painting's own colours, which made them look like early drafts
+// of the last card rather than like a different kind of thing — and it quietly implied the
+// labels pick the colours, when the last card's own title says the colour is this page's doing.
+// Dark2 against Observable10 is far enough apart to read at a glance: hair goes teal where it
+// ends up blue, the coat purple where it ends up coral. Same domain, so a region keeps one
+// colour across both cards.
+const labels = scaleOrdinal(schemeDark2).domain(steps.paletteDomain);
+
+const labelColor = (region) => labels(feature(region));
 
 // React wants `strokeWidth` where SVG says `stroke-width`. Watercolor.jsx converts the same way
 // and for the same reason; this page needs it for the two stages that are drawn as line work and
@@ -53,9 +67,9 @@ function Traced({masks, features, stroke = 0}) {
             .flat()
             .map((ring) => `M${ring.map(([x, y]) => `${x},${y}`).join("L")}Z`)
             .join("")}
-          fill={stroke ? "none" : regionColor(entry.region)}
+          fill={stroke ? "none" : labelColor(entry.region)}
           fillRule="evenodd"
-          stroke={stroke ? regionColor(entry.region) : undefined}
+          stroke={stroke ? labelColor(entry.region) : undefined}
           strokeWidth={stroke || undefined}
         />
       ))}
@@ -64,7 +78,7 @@ function Traced({masks, features, stroke = 0}) {
           stage below untouched. They are here because the step is named for extracting them
           and a picture without them would be a head with no face in it. */}
       {features.filter(isDrawable).map((shape, i) => {
-        const paint = colorOf(shape, palette);
+        const paint = labelColor(shape.region);
         const {name, attributes} = shapeNode(shape, {fill: paint, strokeWidth: stroke || 2});
         return createElement(name, {
           key: `feature-${i}`,
@@ -140,7 +154,21 @@ const FEATURES = steps.lobes.filter((shape) => shape.feature);
 const STEPS = [
   {
     title: "Pick a photograph",
-    art: <img className="step__art" src={photo} alt="" />,
+    // The only credit on the page, and it sits on the thing being credited rather than in a
+    // footer under six pictures that owe it nothing. `alt` is empty because the picture is
+    // decorative in context, so the name a screen reader reads has to come from the link.
+    art: (
+      <a
+        className="step__credit"
+        title="Photograph from Pexels"
+        href={PEXELS}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="The source photograph, on Pexels"
+      >
+        <img className="step__art" src={photo} alt="" />
+      </a>
+    ),
   },
   {
     title: "Segmentation and feature extraction",
@@ -159,7 +187,7 @@ const STEPS = [
     art: <Flat shapes={steps.pieces} />,
   },
   {
-    title: "And then it is painted",
+    title: "Apply watercolor style",
     art: <Watercolor card={steps} id="about" className="step__art" fit="xMidYMid meet" />,
   },
 ];
@@ -176,12 +204,8 @@ export default function AboutPage() {
       />
       <main className="sheet">
         <div className="about">
-          <h1 className="about__title">How it works</h1>
-          <p className="about__lead">
-            A portrait becomes flat shapes procedurally — no language model anywhere in it. Two
-            small vision models find the face and label its parts, and everything after that is
-            arithmetic.
-          </p>
+          {/* No heading and no standfirst. The bar already says where you are, and the six
+              pictures say the rest; a title above them was a label on a label. */}
           <ol className="steps">
             {STEPS.map((step, i) => (
               <li className="step" key={step.title}>
@@ -193,14 +217,6 @@ export default function AboutPage() {
               </li>
             ))}
           </ol>
-          <p className="about__footer">
-            The photograph is from{" "}
-            <a href="https://www.pexels.com/photo/two-women-smiling-3225723/" target="_blank" rel="noopener noreferrer">
-              Pexels
-            </a>
-            . Everything else on this page was drawn from it by the steps it describes.{" "}
-            <Link to="/">Try it with your own</Link>.
-          </p>
         </div>
       </main>
     </div>

@@ -593,31 +593,13 @@
   padding-bottom: 1rem;
 }
 
-.about__title {
-  margin: 1.5rem 0 0;
-  font-size: 1.6rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-/* Wider than a column of body text would normally be set, because this is two sentences under a
-   heading rather than something anyone reads a page of, and at 34rem it broke into a stack of
-   short lines rather than a paragraph. It still stops well short of the grid's 72rem, where the
-   line would be too long to find its way back to the left margin. */
-.about__lead {
-  margin: 0.6rem 0 0;
-  max-width: 52rem;
-  color: var(--muted);
-  line-height: 1.55;
-}
-
 /* Three across and two down on a wide screen, which is the shape the whole pipeline fits in:
    six steps is the first count that makes a rectangle, and a reader can hold six pictures at
    once in a way they cannot hold six screens of scrolling. Each card is a title, a picture and
    two or three sentences, in that order, so the eye can run along the titles alone. */
 .steps {
   list-style: none;
-  margin: 2.25rem 0 0;
+  margin: 1.75rem 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -633,6 +615,28 @@
   padding: 1.3rem 1.3rem 1.5rem;
   /* The card is the frame now, so the picture inside it carries no border of its own. */
   background: var(--paper);
+}
+
+/* The one card whose picture is a link. It has to carry the frame's own size, or the anchor
+   collapses to the height of an inline box and the photograph hangs out of the bottom. */
+.step__credit {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The picture is the only credit on the page, so it has to look like something you can click.
+   It carries no underline and no caption, which left a link that only a mouse hovering by
+   accident would ever find. */
+.step__credit:hover .step__art {
+  opacity: 0.88;
+}
+
+/* Drawn inside the photograph rather than around it. The frame clips its overflow to keep the
+   corners rounded, so the global 2px-outside ring landed under that clip and a keyboard user
+   had no way to tell the picture was focused at all. */
+.step__credit:focus-visible {
+  outline-offset: -4px;
 }
 
 /* The picture keeps the photograph's own proportions in every card, so six different kinds of
@@ -672,19 +676,6 @@
   font-weight: 700;
   color: var(--muted);
   min-width: 1.1rem;
-}
-
-.about__footer {
-  margin: 3rem 0 0;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.95rem;
-  line-height: 1.6;
-}
-
-.about__footer a {
-  color: inherit;
 }
 
 /* Two across, then one. The card's proportions are fixed by the picture inside it, so the
