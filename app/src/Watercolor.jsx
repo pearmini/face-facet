@@ -10,9 +10,16 @@ import {
   shapeNode,
   washFilterMarkup,
 } from "../../shared/watercolor.js";
+import {reactAttributes} from "./lib/reactAttributes.js";
 
 /**
- * A finished picture, painted from the pieces alone.
+ * A finished picture, painted from the pieces that were stored.
+ *
+ * The same washes the portraits themselves are painted in, from the same module rather than a
+ * copy of it — a grid of flat polygons was a different picture from the one behind it, which
+ * made the gallery look like a plan of the work instead of the work. Drawing from `pieces`
+ * rather than from a saved image means there is no snapshot to take, nothing to upload, and
+ * nothing to go stale if the renderer changes.
  *
  * Lifted out of GalleryPage when the "How it works" page needed the last step painted the same
  * way the gallery paints a card. Its own comment there already said why a second copy would be
@@ -24,32 +31,6 @@ import {
  * wants room around it so that separation pushing a piece past the picture's edge does not cut
  * it off against the frame.
  */
-
-
-// SVG attribute names, as React wants them.
-//
-// `shapeNode` returns what SVG itself calls these — `stroke-width`, `stroke-linejoin` — which
-// is right for the two consumers that are not React: the sprite baker serializes them into an
-// SVG document, and the dev page hands them to `d3.attr`. Both would break on camelCase.
-//
-// React is the odd one out: it wants `strokeWidth`, and warns to the console for every single
-// piece of every single card otherwise — a gallery of twenty portraits produced a few hundred
-// lines of "Invalid DOM property". Converted here, at the one boundary that needs it, rather
-// than changing what `shapeNode` says an SVG attribute is called.
-function reactAttributes(attributes) {
-  return Object.fromEntries(
-    Object.entries(attributes).map(([key, value]) => [key.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), value]),
-  );
-}
-
-// A card, painted from the pieces that were stored.
-//
-// The same washes the portraits themselves are painted in, from the same module rather than a
-// copy of it — a grid of flat polygons was a different picture from the one behind it, which
-// made the gallery look like a plan of the work instead of the work.
-//
-// Drawing from `pieces` rather than from a saved image means there is no snapshot to take,
-// nothing to upload, and nothing to go stale if the renderer changes.
 export default function Watercolor({card, id, className = "card__art", fit = "xMidYMin slice", viewBox}) {
   const palette = makePalette(Array.isArray(card.paletteDomain) ? card.paletteDomain : undefined);
   // Anyone can insert a row, and this is the query every visitor runs. A piece missing the
