@@ -4,7 +4,7 @@ import Bar from "./Bar.jsx";
 import Watercolor from "./Watercolor.jsx";
 import steps from "./steps.json";
 import photo from "./assets/pair.jpg";
-import {WASH, colorOf, isDrawable, makePalette, shapeNode} from "../../shared/watercolor.js";
+import {colorOf, isDrawable, makePalette, shapeNode} from "../../shared/watercolor.js";
 import "./App.css";
 
 const palette = makePalette(steps.paletteDomain);
@@ -29,16 +29,21 @@ function Frame({children}) {
 }
 
 /**
- * What the segmenter saw: each labelled region as a filled silhouette.
+ * The traced regions, filled as silhouettes or stroked as outlines.
  *
- * Drawn from the rings the tracer kept, not from the mask — the mask is megabytes of per-pixel
- * labels and is thrown away in the browser the moment it has been traced, so it is the one thing
- * on this page that genuinely could not be shipped. Its edge is the same picture at this size.
+ * Two steps of the page are this one component twice over, and that is the point of them: what
+ * the segmenter labelled, and then the edge of that label, which is all the library keeps. The
+ * same numbers drawn two ways is a more honest picture of the step than two drawings would be.
+ *
+ * Both are drawn from the rings the tracer kept rather than from the mask itself. The mask is
+ * megabytes of per-pixel labels and is thrown away in the browser the moment it has been traced,
+ * so it is the one thing on this page that genuinely could not be shipped; at this size its edge
+ * is the same picture. The fill is therefore a depiction of the labels, not the labels.
  *
  * `evenodd`, because the holes are the point. The face is a hole in the hair, and that void is
  * why the finished portrait reads as a face at all despite nothing ever drawing one.
  */
-function Segmentation({masks}) {
+function Traced({masks, stroke = 0}) {
   return (
     <Frame>
       {masks.map((entry) => (
@@ -48,8 +53,10 @@ function Segmentation({masks}) {
             .flat()
             .map((ring) => `M${ring.map(([x, y]) => `${x},${y}`).join("L")}Z`)
             .join("")}
-          fill={regionColor(entry.region)}
+          fill={stroke ? "none" : regionColor(entry.region)}
           fillRule="evenodd"
+          stroke={stroke ? regionColor(entry.region) : undefined}
+          strokeWidth={stroke || undefined}
         />
       ))}
     </Frame>
@@ -81,26 +88,6 @@ function Outlines({shapes, width}) {
   );
 }
 
-// The pieces as the library hands them over: filled, and in one colour, because colour is not
-// among the things it returns. Drawn in the palette it looked almost exactly like the painted
-// step beside it — same shapes, same hues, a little grain between them — which read as the page
-// repeating itself rather than as the division it is meant to show. One ink here and the
-// palette next door makes the last step's sentence visible instead of merely written down.
-const INK = "#141414";
-
-function Flat({shapes}) {
-  return (
-    <Frame>
-      {shapes.filter(isDrawable).map((shape, i) => {
-        // `shapeNode` and nothing after it: a hollow lens is a ring because that function sets
-        // its fill to none, and overriding the fill here filled the glasses in as two blobs.
-        const {name, attributes} = shapeNode(shape, {fill: INK, strokeWidth: WASH.strokeWidth});
-        return createElement(name, {key: i, ...reactAttributes(attributes)});
-      })}
-    </Frame>
-  );
-}
-
 // Six cards, each a title and a picture, and nothing else. The pipeline has more stages than
 // this and the dev page shows all of them; a visitor wants the shape of the idea, so the choice
 // of corners is merged into the shuffle that follows it.
@@ -115,7 +102,11 @@ const STEPS = [
   },
   {
     title: "Every pixel gets a label",
-    art: <Segmentation masks={steps.masks} />,
+    art: <Traced masks={steps.masks} />,
+  },
+  {
+    title: "Each label becomes an outline",
+    art: <Traced masks={steps.masks} stroke={4} />,
   },
   {
     title: "Each region breaks into lobes",
@@ -124,10 +115,6 @@ const STEPS = [
   {
     title: "Each lobe becomes a few corners",
     art: <Outlines shapes={steps.shapes} width={6} />,
-  },
-  {
-    title: "Every shape is cut into pieces",
-    art: <Flat shapes={steps.pieces} />,
   },
   {
     title: "And then it is painted",
