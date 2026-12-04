@@ -662,15 +662,11 @@
   align-items: baseline;
 }
 
-/* The number sits in the margin of its own heading rather than in the text, so the headings
-   line up with each other and the count is scannable without being read. */
+/* The number reads as part of its own title rather than as a marker beside it: same face, same
+   size, same weight, same colour, and the heading sets all four. It keeps its own flex item so
+   the titles still start at one place down the column. */
 .step__number {
   flex: none;
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--muted);
-  min-width: 1.1rem;
 }
 
 /* Two across, then one. The card's proportions are fixed by the picture inside it, so the
