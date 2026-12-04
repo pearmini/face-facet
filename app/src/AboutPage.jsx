@@ -6,21 +6,24 @@ import steps from "./steps.json";
 import photo from "./assets/pair.jpg";
 import {scaleOrdinal} from "d3-scale";
 import {schemeDark2} from "d3-scale-chromatic";
-import {colorOf, feature, isDrawable, makePalette, shapeNode} from "../../shared/watercolor.js";
+import {feature, isDrawable, shapeNode} from "../../shared/watercolor.js";
 import "./App.css";
 
 const PEXELS = "https://www.pexels.com/photo/two-women-smiling-3225723/";
 
-const palette = makePalette(steps.paletteDomain);
-
-// A second palette, for the two cards that show what the models produced.
+// The palette for every card before the paint.
 //
-// Those cards were drawn in the painting's own colours, which made them look like early drafts
-// of the last card rather than like a different kind of thing — and it quietly implied the
-// labels pick the colours, when the last card's own title says the colour is this page's doing.
-// Dark2 against Observable10 is far enough apart to read at a glance: hair goes teal where it
-// ends up blue, the coat purple where it ends up coral. Same domain, so a region keeps one
-// colour across both cards.
+// They were drawn in the painting's own colours, which made them look like early drafts of the
+// last card rather than like a different kind of thing — and it quietly implied that the labels
+// pick the colours, when the last card's own title says the colour is this page's doing. Dark2
+// against Observable10 is far enough apart to tell at a glance: hair goes teal where it ends up
+// blue, the coat purple where it ends up coral.
+//
+// All three analysis cards, not only the two mask ones. Cards three and four are the same
+// outline at two levels of detail, so a palette change between them read as a change in the
+// thing rather than in the drawing of it. The watercolour scale now appears exactly once, on
+// the card that says it is applying it, and the two scales share a domain so a region keeps one
+// colour the whole way down.
 const labels = scaleOrdinal(schemeDark2).domain(steps.paletteDomain);
 
 const labelColor = (region) => labels(feature(region));
@@ -102,12 +105,13 @@ function Outlines({shapes, width}) {
   return (
     <Frame>
       {shapes.filter(isDrawable).map((shape, i) => {
-        const {name, attributes} = shapeNode(shape, {fill: colorOf(shape, palette), strokeWidth: width});
+        const paint = labelColor(shape.region);
+        const {name, attributes} = shapeNode(shape, {fill: paint, strokeWidth: width});
         return createElement(name, {
           key: i,
           ...reactAttributes(attributes),
           fill: "none",
-          stroke: colorOf(shape, palette),
+          stroke: paint,
           strokeWidth: width,
         });
       })}
