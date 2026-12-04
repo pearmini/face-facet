@@ -603,12 +603,15 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.25rem;
+  /* Rows further apart than columns. With the boxes gone the gap is the only thing separating
+     one card from the next, and a title sitting under the picture above it needs more room to
+     read as the start of its own card than two pictures side by side ever need. */
+  gap: 3.25rem 2.25rem;
 }
 
 /* No border and no box. Six outlined cards on a page whose pictures are themselves mostly
-   outlines made the page read as a grid of frames; the gap between them separates them well
-   enough, and what is left is the pictures. */
+   outlines made the page read as a grid of frames; the gap between them does that job on its
+   own, and what is left is the pictures. */
 .step {
   display: flex;
   flex-direction: column;
