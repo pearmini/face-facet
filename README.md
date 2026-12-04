@@ -27,31 +27,9 @@ outlines it left behind.
 
 [**Try it live →**](https://facet.bairui.dev/) · [**See the gallery →**](https://facet.bairui.dev/gallery) · [**How it works →**](https://facet.bairui.dev/about)
 
-## What it does
-
-1. **Capture** — Point your webcam at the screen, or hand the library an image.
-2. **Segment** — `Xenova/face-parsing` labels every pixel; MediaPipe returns landmark points.
-3. **Trace** — Marching squares turns each mask into rings. **The raster ends here.**
-4. **Simplify** — Each ring is reduced to as few points as it can be drawn with.
-5. **Separate** — Shapes give way to each other until a seam opens between them.
-6. **Carve** — Each shape is cut into triangles and trapezoids, and those are the pieces.
+## How it works
 
 ![The six steps, each shown as one picture of the same photograph](./img/steps.jpg)
-
-Up to **five faces** can be in frame at once. They are sorted left to right, so the same
-photograph names the same person `#2` on every machine.
-
-## Why it exists
-
-Abstraction is a way of asking what is essential. Strip a face down to two dozen flat shapes and
-most of it is gone — and the face is still there, in the gaps, in the angle of a shoulder, in
-where the hair falls. The question the project keeps asking is how little is enough.
-
-It is a library rather than an app because the interesting part is the geometry, and a geometry
-library can be drawn in watercolour, in ink, in thread, or cut out of paper. The app at
-[facet.bairui.dev](https://facet.bairui.dev/) is one renderer and lives in [`app/`](./app).
-
-## How it works
 
 Two models run in the browser, on the whole image at once:
 
