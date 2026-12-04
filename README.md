@@ -23,8 +23,6 @@ outlines it left behind.
 
 ![Eleven example portraits, each one a face made of flat shapes](./img/examples.jpg)
 
-> _The face is never drawn. It is what is left between the shapes._
-
 [**Try it live →**](https://facet.bairui.dev/) · [**See the gallery →**](https://facet.bairui.dev/gallery) · [**How it works →**](https://facet.bairui.dev/about)
 
 ## How it works
@@ -278,8 +276,4 @@ MIT © 2026 Bairui Su
   <a href="https://facet.bairui.dev/"><strong>facet.bairui.dev</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/pearmini/face-facet">Source</a>
-  &nbsp;·&nbsp;
-  <a href="https://bairui.dev/">Blog</a>
 </p>
-
-<p align="center"><em>The face is never drawn.</em></p>
