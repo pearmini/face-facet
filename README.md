@@ -53,66 +53,43 @@ library can be drawn in watercolour, in ink, in thread, or cut out of paper. The
 
 ## How it works
 
-```
-Image / canvas
-      │
-      ▼
-┌──────────────────────────────────────────┐
-│  MediaPipe Face Landmarker (float16)     │  irises, nose, mouth, face oval
-│  Xenova/face-parsing (transformers.js)   │  hair, neck, cloth, ears, glasses
-├──────────────────────────────────────────┤
-│  Regions · glasses cut at the bridge     │
-│  Trace · marching squares → rings        │
-└──────────────────────────────────────────┘
-      │
-      ▼   outlines — plain JSON, 90–180 KB.  THE RASTER ENDS HERE
-      │
-╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ the determinism line ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌
-      │                 no models · no masks · no photograph
-      ▼
-┌──────────────────────────────────────────┐
-│  Simplify · fit ellipses to ears, lenses │
-│  Place and separate · open the seams     │
-│  Carve · triangles and trapezoids        │
-└──────────────────────────────────────────┘
-      │
-      ▼
-   pieces — 2–4 KB, in paint order, features last
-```
+Two models run in the browser, on the whole image at once:
 
-**Above the line**, `traceFace` runs two neural networks. It needs a DOM and a canvas, it picks
-WebGPU or WASM depending on the machine, and it does not promise the same answer twice on two
-different ones. (The precision is pinned to `fp32` either way: choosing quantised weights on one
-machine and not another is choosing a different model, and a different model draws a different
-face.)
+- **MediaPipe Face Landmarker** (float16) finds up to five faces and returns their landmark
+  points. The faces are sorted left to right, so the same photograph names the same person
+  "face 2" on every machine. The irises, nose and mouth are drawn straight from these points.
+- **`Xenova/face-parsing`** (transformers.js) labels every pixel — `hair`, `neck`, `cloth`,
+  `hat`, `l_ear`, `r_ear`, `eye_g` — giving one mask per part. WebGPU is used when available and
+  WASM otherwise, but the precision is pinned to `fp32` either way: picking the quantised
+  weights on one machine and not another is picking a different model, and a different model
+  draws a different face.
 
-**Below the line**, `facePieces` is plain arithmetic on plain numbers. Same input, same output,
-on any machine, forever. Three things follow from that, and they are why the split is in the API
-rather than hidden inside one call:
+Then, in `traceFace`:
 
-- **Store `outlines`, replay the picture.** No model, no network, no photograph. The gallery is
-  rebaked from stored outlines whenever the geometry changes.
-- **Test the geometry in Node.** `npm test` replays fixtures with no browser and no face in the
-  room, and the suite checks the result is identical to the browser's, bit for bit.
-- **Fix a bug you cannot reproduce.** Three real glasses bugs arrived as outlines from people
-  whose photographs no longer existed, and were fixed by replaying them. That is why ellipse
-  fitting lives _below_ the line: above it, those reports would have been unfixable.
+1. **Regions.** The masks and the landmarks are combined into one list. A pair of glasses
+   arrives under a single label with the bridge joining the lenses, so its mask is cut at the
+   nose bridge — otherwise a shape fitted to it is one ellipse lying across the whole face.
+2. **Trace.** Marching squares turns each mask into rings, left in the mask's own coordinates.
+   **This is where the raster ends**, and what comes out is `outlines`.
+
+Everything after that is `facePieces`, and it is ordinary arithmetic — no masks, no photograph,
+no network:
+
+3. **Simplify.** Each ring is reduced to as few points as it can be drawn with, and ellipses are
+   fitted to the ears and lenses from their rings.
+4. **Place and separate.** Features go down first, since they are the smallest and carry the
+   likeness; the rest are placed smallest first and then give way to each other until there is a
+   seam between them. Anything too small to be worth drawing is dropped.
+5. **Carve.** Each remaining shape is cut into triangles and trapezoids, with a gap sliced
+   between them, and that is `pieces`.
 
 ## Install
-
-Not on npm yet. Clone it and import from `src/`, or point a dependency at the repository:
-
-```bash
-git clone https://github.com/pearmini/face-facet.git
-cd face-facet
-npm install
-```
-
-Once it is published:
 
 ```bash
 npm install face-facet
 ```
+
+Or from a CDN, as one self-contained file exposing `f2`:
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/face-facet"></script>
@@ -315,65 +292,6 @@ segmenter — which is the model worth warming.
 
 Both models run **in the browser**. No server-side vision, no API key, no upload.
 
-## Getting started
-
-**Requirements:** Node.js 18+
-
-```bash
-npm install
-npm run dev        # the library's own dev page
-npm run dev:app    # the camera app
-```
-
-Both default to port 5173, so run one at a time or let Vite pick the next port. The dev page
-draws every stage of a case side by side and has a **Save** button that writes a fixture. The
-models are fetched from a CDN on first use and are tens of megabytes, so the first run takes a
-moment.
-
-```bash
-npm test           # replays the fixtures in Node, no browser
-npm run lint
-npm run build:app  # production build of the app
-npm run report     # measure one case and print the numbers
-npm run steps      # rebake the pictures on the /about page
-npm run rebake     # re-derive stored gallery portraits from their outlines
-```
-
-### Supabase (the gallery)
-
-Saving needs a Supabase project; without one the app still runs and the Save button is simply
-the only thing that does not work.
-
-1. Run [`app/supabase/facets.sql`](./app/supabase/facets.sql) and
-   [`reports.sql`](./app/supabase/reports.sql) in the SQL editor.
-2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `app/.env.local`, and on Vercel.
-
-The service-role key is never one of those two. It is read without the `VITE_` prefix, in
-`vite.config.js` at build time only, so it cannot reach a bundle.
-
-## Project structure
-
-```
-face-facet/
-├── src/                    # the library — geometry only, draws nothing
-│   ├── index.js            # traceFace · facePieces · warmUp
-│   ├── traceFace.js        # above the line: the two models, composed
-│   ├── regions.js          # masks + landmarks → one list of regions
-│   ├── trace.js            # marching squares → rings. the raster ends here
-│   ├── shapes.js           # below the line: the whole arithmetic half
-│   ├── simplify.js         # rings → as few points as will do
-│   ├── separate.js         # push shapes apart until a seam opens
-│   └── carve.js            # shapes → triangles and trapezoids
-├── app/                    # the camera app at facet.bairui.dev
-│   ├── src/App.jsx         # capture → traceFace → facePieces → paint
-│   ├── src/AboutPage.jsx   # the six pictures, baked at build time
-│   ├── src/lib/            # Supabase client, gallery API, record shape
-│   └── supabase/           # facets.sql, reports.sql — schema and RLS
-├── shared/                 # the watercolour renderer, used by app and dev page
-├── test/                   # fixtures, replayed in Node
-└── script/                 # bless, rebake, report, make-steps
-```
-
 ## Routes
 
 | Path         | What is there                                       |
@@ -392,17 +310,6 @@ pieces derived from them — enough to draw the picture again, not enough to rec
 The one photograph this project publishes is the pair at the top of this page and on `/about`,
 which is a [Pexels](https://www.pexels.com/photo/two-women-smiling-3225723/) photograph, not
 anybody's capture.
-
-## Credits
-
-**Created by [Bairui Su](https://bairui.dev/)** — ITP, NYU
-
-- A sibling of [BioGlyph](https://bio.bairui.dev/), which asks the same question with one line
-  instead of two dozen shapes
-- Masks from [`Xenova/face-parsing`](https://huggingface.co/Xenova/face-parsing); landmarks from
-  [MediaPipe](https://ai.google.dev/edge/mediapipe)
-- Example photographs from [Pexels](https://www.pexels.com/), credited in
-  [`test/images/SOURCES.md`](./test/images/SOURCES.md)
 
 ## License
 
