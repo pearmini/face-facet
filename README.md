@@ -1,18 +1,118 @@
 # Face Facet
 
-Turn a face photo into geometric shapes.
+**A photograph in. A couple of dozen flat shapes out.**
 
-Two calls, split at the line the models stop. `traceFace` runs the networks and needs a browser;
-`facePieces` is plain arithmetic and gives the same answer on any machine — so you can store what
-the first one returns and replay the exact picture later, with no model and no photograph.
+[![Live demo](https://img.shields.io/badge/demo-facet.bairui.dev-141414?style=for-the-badge)](https://facet.bairui.dev/)
+[![How it works](https://img.shields.io/badge/how%20it%20works-six%20pictures-f6f6f6?style=for-the-badge&color=141414)](https://facet.bairui.dev/about)
+[![License](https://img.shields.io/badge/license-MIT-141414?style=for-the-badge)](#license)
 
-The library returns geometry and draws nothing.
+![A photograph of two people beside the same photograph as flat coloured shapes](./img/hero.jpg)
+
+Face Facet is a JavaScript library that turns a face photo into geometric shapes — triangles,
+trapezoids, circles and ellipses, laid out so the face is still in there. It returns geometry
+and draws nothing, so the picture above is one renderer's opinion and yours can be different.
+
+No language model anywhere in it. Two small vision models find the face and label its parts, and
+everything after that is arithmetic.
+
+**You are welcome here.** Open the [live app](https://facet.bairui.dev/), point your camera, and
+watch your portrait come apart into shapes. When you like it, press **Save** — it joins the
+[gallery](https://facet.bairui.dev/gallery) beside the examples. No photograph is kept, by you
+or by anyone: the frame is measured in your browser and thrown away, and what is stored is the
+outlines it left behind.
+
+![Eleven example portraits, each one a face made of flat shapes](./img/examples.jpg)
+
+> _The face is never drawn. It is what is left between the shapes._
+
+[**Try it live →**](https://facet.bairui.dev/) · [**See the gallery →**](https://facet.bairui.dev/gallery) · [**How it works →**](https://facet.bairui.dev/about)
+
+## What it does
+
+1. **Capture** — Point your webcam at the screen, or hand the library an image.
+2. **Segment** — `Xenova/face-parsing` labels every pixel; MediaPipe returns landmark points.
+3. **Trace** — Marching squares turns each mask into rings. **The raster ends here.**
+4. **Simplify** — Each ring is reduced to as few points as it can be drawn with.
+5. **Separate** — Shapes give way to each other until a seam opens between them.
+6. **Carve** — Each shape is cut into triangles and trapezoids, and those are the pieces.
+
+![The six steps, each shown as one picture of the same photograph](./img/steps.jpg)
+
+Up to **five faces** can be in frame at once. They are sorted left to right, so the same
+photograph names the same person `#2` on every machine.
+
+## Why it exists
+
+Abstraction is a way of asking what is essential. Strip a face down to two dozen flat shapes and
+most of it is gone — and the face is still there, in the gaps, in the angle of a shoulder, in
+where the hair falls. The question the project keeps asking is how little is enough.
+
+It is a library rather than an app because the interesting part is the geometry, and a geometry
+library can be drawn in watercolour, in ink, in thread, or cut out of paper. The app at
+[facet.bairui.dev](https://facet.bairui.dev/) is one renderer and lives in [`app/`](./app).
+
+## How it works
+
+```
+Image / canvas
+      │
+      ▼
+┌──────────────────────────────────────────┐
+│  MediaPipe Face Landmarker (float16)     │  irises, nose, mouth, face oval
+│  Xenova/face-parsing (transformers.js)   │  hair, neck, cloth, ears, glasses
+├──────────────────────────────────────────┤
+│  Regions · glasses cut at the bridge     │
+│  Trace · marching squares → rings        │
+└──────────────────────────────────────────┘
+      │
+      ▼   outlines — plain JSON, 90–180 KB.  THE RASTER ENDS HERE
+      │
+╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ the determinism line ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌ ╌
+      │                 no models · no masks · no photograph
+      ▼
+┌──────────────────────────────────────────┐
+│  Simplify · fit ellipses to ears, lenses │
+│  Place and separate · open the seams     │
+│  Carve · triangles and trapezoids        │
+└──────────────────────────────────────────┘
+      │
+      ▼
+   pieces — 2–4 KB, in paint order, features last
+```
+
+**Above the line**, `traceFace` runs two neural networks. It needs a DOM and a canvas, it picks
+WebGPU or WASM depending on the machine, and it does not promise the same answer twice on two
+different ones. (The precision is pinned to `fp32` either way: choosing quantised weights on one
+machine and not another is choosing a different model, and a different model draws a different
+face.)
+
+**Below the line**, `facePieces` is plain arithmetic on plain numbers. Same input, same output,
+on any machine, forever. Three things follow from that, and they are why the split is in the API
+rather than hidden inside one call:
+
+- **Store `outlines`, replay the picture.** No model, no network, no photograph. The gallery is
+  rebaked from stored outlines whenever the geometry changes.
+- **Test the geometry in Node.** `npm test` replays fixtures with no browser and no face in the
+  room, and the suite checks the result is identical to the browser's, bit for bit.
+- **Fix a bug you cannot reproduce.** Three real glasses bugs arrived as outlines from people
+  whose photographs no longer existed, and were fixed by replaying them. That is why ellipse
+  fitting lives _below_ the line: above it, those reports would have been unfixable.
+
+## Install
+
+Not on npm yet. Clone it and import from `src/`, or point a dependency at the repository:
+
+```bash
+git clone https://github.com/pearmini/face-facet.git
+cd face-facet
+npm install
+```
+
+Once it is published:
 
 ```bash
 npm install face-facet
 ```
-
-Or from a CDN, as one self-contained file exposing `f2`:
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/face-facet"></script>
@@ -53,39 +153,7 @@ for (const piece of pieces) {
 
 `pieces` is in paint order: the face broken into facets first, the features on top.
 
-## How it works
-
-Two models run in the browser, on the whole image at once:
-
-- **MediaPipe Face Landmarker** (float16) finds up to five faces and returns their landmark
-  points. The faces are sorted left to right, so the same photograph names the same person
-  "face 2" on every machine. The irises, nose and mouth are drawn straight from these points.
-- **`Xenova/face-parsing`** (transformers.js) labels every pixel — `hair`, `neck`, `cloth`,
-  `hat`, `l_ear`, `r_ear`, `eye_g` — giving one mask per part. WebGPU is used when available and
-  WASM otherwise, but the precision is pinned to `fp32` either way: picking the quantised
-  weights on one machine and not another is picking a different model, and a different model
-  draws a different face.
-
-Then, in `traceFace`:
-
-1. **Regions.** The masks and the landmarks are combined into one list. A pair of glasses
-   arrives under a single label with the bridge joining the lenses, so its mask is cut at the
-   nose bridge — otherwise a shape fitted to it is one ellipse lying across the whole face.
-2. **Trace.** Marching squares turns each mask into rings, left in the mask's own coordinates.
-   **This is where the raster ends**, and what comes out is `outlines`.
-
-Everything after that is `facePieces`, and it is ordinary arithmetic — no masks, no photograph,
-no network:
-
-3. **Simplify.** Each ring is reduced to as few points as it can be drawn with, and ellipses are
-   fitted to the ears and lenses from their rings.
-4. **Place and separate.** Features go down first, since they are the smallest and carry the
-   likeness; the rest are placed smallest first and then give way to each other until there is a
-   seam between them. Anything too small to be worth drawing is dropped.
-5. **Carve.** Each remaining shape is cut into triangles and trapezoids, with a gap sliced
-   between them, and that is `pieces`.
-
-## API Reference
+## API reference
 
 ### `traceFace(image, options?)`
 
@@ -204,10 +272,10 @@ belongs to `traceFace`.
 | `trapezoids` | `0.25`  | how often a piece comes off four-sided rather than as a triangle                                   |
 | `seed`       | `42`    | fixes which ones do, so the same photo gives the same picture twice                                |
 
-| option   | default  | what gets dropped                                                                |
-| -------- | -------- | -------------------------------------------------------------------------------- |
-| `speck`  | `0.002`  | smallest a shape may be, as a fraction of the whole image                        |
-| `sliver` | `0.001`  | the same for a single piece, so a needle can be dropped without taking its shape |
+| option   | default | what gets dropped                                                                |
+| -------- | ------- | -------------------------------------------------------------------------------- |
+| `speck`  | `0.002` | smallest a shape may be, as a fraction of the whole image                        |
+| `sliver` | `0.001` | the same for a single piece, so a needle can be dropped without taking its shape |
 
 Measured on one portrait, so the scale of each is visible:
 
@@ -235,6 +303,117 @@ Fetches both models without asking them to look at anything. It exists because t
 warm them up through `traceFace`: a blank canvas finds no face, so it returns before reaching the
 segmenter — which is the model worth warming.
 
+## Tech stack
+
+| Layer   | Tools                                                                                                                                                                                                                                                                                                                                   |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Library | Plain ESM, no framework. [`d3-contour`](https://d3js.org/d3-contour) marching squares, [`polygon-clipping`](https://github.com/mfogel/polygon-clipping), [`earcut`](https://github.com/mapbox/earcut), [`d3-random`](https://d3js.org/d3-random) seeded                                                                                 |
+| Vision  | [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) Face Landmarker (float16) · [`Xenova/face-parsing`](https://huggingface.co/Xenova/face-parsing) through [transformers.js](https://huggingface.co/docs/transformers.js), WebGPU where there is one and WASM otherwise, `fp32` either way |
+| App     | React 19, React Router 7, Vite 6, [Rough.js](https://roughjs.com/) for the watercolour wash                                                                                                                                                                                                                                             |
+| Gallery | [Supabase](https://supabase.com/) — Postgres, anon key in the browser, Row Level Security; a `facefacet_browser_id` in `localStorage` so you can delete only your own                                                                                                                                                                   |
+| Build   | Rollup for the UMD bundle, Vercel for the app                                                                                                                                                                                                                                                                                           |
+
+Both models run **in the browser**. No server-side vision, no API key, no upload.
+
+## Getting started
+
+**Requirements:** Node.js 18+
+
+```bash
+npm install
+npm run dev        # the library's own dev page
+npm run dev:app    # the camera app
+```
+
+Both default to port 5173, so run one at a time or let Vite pick the next port. The dev page
+draws every stage of a case side by side and has a **Save** button that writes a fixture. The
+models are fetched from a CDN on first use and are tens of megabytes, so the first run takes a
+moment.
+
+```bash
+npm test           # replays the fixtures in Node, no browser
+npm run lint
+npm run build:app  # production build of the app
+npm run report     # measure one case and print the numbers
+npm run steps      # rebake the pictures on the /about page
+npm run rebake     # re-derive stored gallery portraits from their outlines
+```
+
+### Supabase (the gallery)
+
+Saving needs a Supabase project; without one the app still runs and the Save button is simply
+the only thing that does not work.
+
+1. Run [`app/supabase/facets.sql`](./app/supabase/facets.sql) and
+   [`reports.sql`](./app/supabase/reports.sql) in the SQL editor.
+2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `app/.env.local`, and on Vercel.
+
+The service-role key is never one of those two. It is read without the `VITE_` prefix, in
+`vite.config.js` at build time only, so it cannot reach a bundle.
+
+## Project structure
+
+```
+face-facet/
+├── src/                    # the library — geometry only, draws nothing
+│   ├── index.js            # traceFace · facePieces · warmUp
+│   ├── traceFace.js        # above the line: the two models, composed
+│   ├── regions.js          # masks + landmarks → one list of regions
+│   ├── trace.js            # marching squares → rings. the raster ends here
+│   ├── shapes.js           # below the line: the whole arithmetic half
+│   ├── simplify.js         # rings → as few points as will do
+│   ├── separate.js         # push shapes apart until a seam opens
+│   └── carve.js            # shapes → triangles and trapezoids
+├── app/                    # the camera app at facet.bairui.dev
+│   ├── src/App.jsx         # capture → traceFace → facePieces → paint
+│   ├── src/AboutPage.jsx   # the six pictures, baked at build time
+│   ├── src/lib/            # Supabase client, gallery API, record shape
+│   └── supabase/           # facets.sql, reports.sql — schema and RLS
+├── shared/                 # the watercolour renderer, used by app and dev page
+├── test/                   # fixtures, replayed in Node
+└── script/                 # bless, rebake, report, make-steps
+```
+
+## Routes
+
+| Path         | What is there                                       |
+| ------------ | --------------------------------------------------- |
+| `/`          | Point the camera, take a frame, watch it come apart |
+| `/gallery`   | **Examples**, then **From the community**           |
+| `/about`     | The six pictures, one photograph, no prose          |
+| `/facet/:id` | One saved portrait, with a link to share            |
+
+## Privacy
+
+The camera frame is drawn, measured and discarded in the browser. No photograph is produced,
+stored or sent, in any form, at any size. What a saved portrait holds is `outlines` and the
+pieces derived from them — enough to draw the picture again, not enough to recover the face.
+
+The one photograph this project publishes is the pair at the top of this page and on `/about`,
+which is a [Pexels](https://www.pexels.com/photo/two-women-smiling-3225723/) photograph, not
+anybody's capture.
+
+## Credits
+
+**Created by [Bairui Su](https://bairui.dev/)** — ITP, NYU
+
+- A sibling of [BioGlyph](https://bio.bairui.dev/), which asks the same question with one line
+  instead of two dozen shapes
+- Masks from [`Xenova/face-parsing`](https://huggingface.co/Xenova/face-parsing); landmarks from
+  [MediaPipe](https://ai.google.dev/edge/mediapipe)
+- Example photographs from [Pexels](https://www.pexels.com/), credited in
+  [`test/images/SOURCES.md`](./test/images/SOURCES.md)
+
 ## License
 
-MIT
+MIT © 2026 Bairui Su
+
+<p align="center">
+  <a href="https://facet.bairui.dev/"><strong>facet.bairui.dev</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/pearmini/face-facet">Source</a>
+  &nbsp;·&nbsp;
+  <a href="https://bairui.dev/">Blog</a>
+</p>
+
+<p align="center"><em>The face is never drawn.</em></p>
