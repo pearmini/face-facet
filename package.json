@@ -7,6 +7,27 @@
     "url": "https://github.com/pearmini"
   },
   "license": "MIT",
+  "homepage": "https://facet.bairui.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pearmini/face-facet.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pearmini/face-facet/issues"
+  },
+  "keywords": [
+    "face",
+    "portrait",
+    "geometry",
+    "shapes",
+    "triangulation",
+    "mediapipe",
+    "face-parsing",
+    "segmentation",
+    "generative-art",
+    "svg",
+    "canvas"
+  ],
   "type": "module",
   "workspaces": [
     "app"
