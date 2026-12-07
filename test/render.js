@@ -1,6 +1,7 @@
 import {create} from "d3-selection";
 import rough from "roughjs";
 import polygonClipping from "polygon-clipping";
+import {GEOMETRY} from "../src/shapes.js";
 import {colorOf, makePalette, watercolor} from "../shared/watercolor.js";
 
 // The look itself — the colours, the filter stacks, the shape of each mark — lives in
@@ -302,7 +303,11 @@ export function renderReport({width, height, shapes = [], placements = [], piece
   // in order compared each shape with somebody else's placement.
   const placedById = new Map(put.filter((shape) => shape.id !== undefined).map((shape) => [shape.id, shape]));
   const drawn = pieces.filter((shape) => !shape.feature && shape.points);
-  const lines = [`${width}x${height}  seam ${(0.035 * span).toFixed(1)}px  slice ${(0.024 * span).toFixed(1)}px`];
+  // Read from the library, not typed again. This line exists to say what the geometry was cut
+  // with, so a copy of the numbers here could quietly report a seam the picture does not have.
+  const lines = [
+    `${width}x${height}  seam ${(GEOMETRY.seam * span).toFixed(1)}px  slice ${(GEOMETRY.slice * span).toFixed(1)}px`,
+  ];
 
   const sharpest = (points) => {
     let worst = 180;
@@ -366,7 +371,8 @@ export function renderReport({width, height, shapes = [], placements = [], piece
       if (over > 1 || Number.isNaN(over)) crossing.push(`  OVERLAP ${label} = ${over.toFixed(0)}`);
       else {
         const gap = closest(flat[i].points, flat[j].points);
-        if (gap < 0.035 * span * 1.5) touching.push(`  gap ${gap.toFixed(1)}px  ${label}`);
+        // Half again the seam: close enough to be worth a look, not close enough to be a fault.
+        if (gap < GEOMETRY.seam * span * 1.5) touching.push(`  gap ${gap.toFixed(1)}px  ${label}`);
       }
     }
   }
