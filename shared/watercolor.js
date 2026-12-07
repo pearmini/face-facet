@@ -20,9 +20,10 @@
 // the only two, between them a dozen lines and ten strings — cheaper to carry than to put two
 // packages into the lockfile of everybody who installs this for its geometry and never paints.
 
-// The default colours, which are Observable 10. Exported because a caller choosing their own
-// wants to see what they are replacing, and because `makePalette` is useless without them.
-export const OBSERVABLE10 = [
+// The default colours, which are Observable 10. Not exported, and the only thing a caller ever
+// needed them for was to see what they were replacing — `watercolor`'s `colors` option takes
+// any list of any length, so there is nothing to extend or fall back to.
+const OBSERVABLE10 = [
   "#4269d0",
   "#efb118",
   "#ff725c",
@@ -34,6 +35,8 @@ export const OBSERVABLE10 = [
   "#9c6b4e",
   "#9498a0",
 ];
+
+let count = 0; // so two pictures in one document cannot share a filter id
 
 // The ground the washes are laid on. Paper rather than black, because they multiply against
 // it and black would simply swallow them; every other panel stays dark.
@@ -195,4 +198,81 @@ export function shapeNode(shape, {fill, strokeWidth}) {
     name: "polygon",
     attributes: {points: shape.points.map((p) => p.join(",")).join(" "), ...paint},
   };
+}
+
+// The whole picture, in one call. The only export here that touches the DOM, and the last one
+// added: everything above it is data because six callers in this repository assemble the washes
+// six different ways — React elements, a serialized string per piece to rasterize, one ad-hoc
+// shape for the spinner, `d3-selection` against a live document — and a function returning an
+// `<svg>` serves none of them. It is here because none of that is a stranger's problem. They
+// have `pieces` and want the picture, and the twelve exports above are the long way round.
+//
+// Returns a detached `SVGSVGElement`: append it, or serialize it with `XMLSerializer`. Nothing
+// is read from the document but `createElementNS`, so a `document` can be passed in instead and
+// this runs under jsdom.
+export function watercolor(
+  shapes = [],
+  {
+    width,
+    height,
+    background = PAPER,
+    colors = OBSERVABLE10,
+    // The order colours are handed out in, from `domainOf`. Stored beside a picture it keeps
+    // its colours wherever it is drawn again. `palette` is for a caller who has built one
+    // already — a page with its own scale — and overrides both.
+    domain,
+    palette,
+    wobble = WASH.wobble,
+    grain = WASH.grain,
+    strokeWidth = WASH.strokeWidth,
+    // Room around the picture. Separation can push a piece past the edge of the frame it was
+    // measured in, and a wash wanders further still, so an edge shape is cut off square at 0.
+    pad = 24,
+    document: doc = globalThis.document,
+  } = {},
+) {
+  if (!(width > 0) || !(height > 0)) throw new Error("watercolor: width and height are required");
+  if (!doc) throw new Error("watercolor: no document — pass one, e.g. from jsdom");
+
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (name, attributes) => {
+    const node = doc.createElementNS(NS, name);
+    for (const [key, value] of Object.entries(attributes ?? {})) node.setAttribute(key, value);
+    return node;
+  };
+
+  // Ids have to be unique across the page, not just within this call: two pictures in one
+  // document and the second one's shapes would reach for the first one's filters.
+  const mark = `facet${count++}`;
+  const pieces = shapes.filter(isDrawable);
+  const paint = palette ?? makePalette(domain ?? domainOf(pieces), colors);
+  const box = [-pad, -pad, width + pad * 2, height + pad * 2];
+
+  const svg = el("svg", {xmlns: NS, width: box[2], height: box[3], viewBox: box.join(" ")});
+  const defs = el("defs");
+  svg.append(defs);
+  // Paper rather than nothing, because the washes multiply: over transparency, or over a dark
+  // page, there is nothing for them to deepen against.
+  if (background) svg.append(el("rect", {x: box[0], y: box[1], width: box[2], height: box[3], fill: background}));
+
+  const paper = el("filter", {id: `${mark}-paper`, ...FILTER_REGION});
+  paper.innerHTML = paperFilterMarkup(grain);
+  defs.append(paper);
+
+  pieces.forEach((piece, i) => {
+    const wash = el("filter", {id: `${mark}-wash${i}`, ...FILTER_REGION});
+    wash.innerHTML = washFilterMarkup(i, reachOf(piece, wobble));
+    defs.append(wash);
+
+    const {name, attributes} = shapeNode(piece, {fill: colorOf(piece, paint), strokeWidth});
+    const node = el(name, {...attributes, filter: `url(#${mark}-wash${i})`});
+    if (piece.region) node.setAttribute("data-region", piece.region);
+
+    // Each piece in its own group, because multiply applies between groups and not within one.
+    const group = el("g", {filter: `url(#${mark}-paper)`, style: "mix-blend-mode: multiply"});
+    group.append(node);
+    svg.append(group);
+  });
+
+  return svg;
 }
