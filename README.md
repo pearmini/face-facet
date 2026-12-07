@@ -201,50 +201,24 @@ them reads as a tiling rather than as a face broken into facets.
 
 #### Options
 
-Every option has a default; pass only what you want to change. `inset` is **not** here — it
-belongs to `traceFace`.
+One, because it is the only one a caller has a reason to turn:
 
-| option     | default | how a region is simplified into a shape                                                                            |
-| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| `floor`    | `3`     | fewest points a shape may be drawn with                                                                            |
-| `ceiling`  | `4`     | most points, within which the most is taken                                                                        |
-| `limit`    | `24`    | a shape that cannot clear its neighbours is allowed up to this many, then only as few as it takes                  |
-| `solidity` | `0.65`  | how close to convex a lobe must stay while a region is split. At `1` lobes are strictly convex and there are many. |
-| `gain`     | `0.04`  | how much more of a region a corner must cover to be worth keeping                                                  |
-
-| option      | default | how shapes are kept apart                                                                                                                                                    |
-| ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tolerance` | `0.005` | share of its own area a region may overlap before that counts as a collision                                                                                                 |
-| `seam`      | `0.035` | gap between one shape and the next, as a fraction of the image's smaller side. Ask for much more and shapes overshoot, collide elsewhere, and the seam comes out _narrower_. |
-| `keep`      | `0.45`  | how much of its own area a shape must hold on to while giving way                                                                                                            |
-
-| option       | default | how a shape is cut into pieces                                                                     |
-| ------------ | ------- | -------------------------------------------------------------------------------------------------- |
-| `slice`      | `0.024` | gap between the pieces one shape is cut into, same units as `seam`. Its own outline is left alone. |
-| `bulk`       | `0.05`  | how large a shape must be before it is cut across the middle rather than nibbled at the edge       |
-| `trapezoids` | `0.25`  | how often a piece comes off four-sided rather than as a triangle                                   |
-| `seed`       | `42`    | fixes which ones do, so the same photo gives the same picture twice                                |
-
-| option   | default | what gets dropped                                                                |
-| -------- | ------- | -------------------------------------------------------------------------------- |
-| `speck`  | `0.002` | smallest a shape may be, as a fraction of the whole image                        |
-| `sliver` | `0.001` | the same for a single piece, so a needle can be dropped without taking its shape |
-
-Measured on one portrait, so the scale of each is visible:
+| option | default | what it does                                                                                |
+| ------ | ------- | ------------------------------------------------------------------------------------------- |
+| `seed` | `42`    | fixes which pieces come off four-sided, so the same photograph gives the same picture twice |
 
 ```
-trapezoids 0      7 triangles + 1 four-sided
-trapezoids 0.25   8 triangles + 1 four-sided     (the default)
-trapezoids 1      6 triangles + 3 four-sided
-
-seed 42           first polygon at [260,189]
-seed 7            first polygon at [391,130]
-
-limit 4 / 24 / 60   16 pieces either way
+seed 42   first polygon at [260,189]
+seed 7    first polygon at [391,130]
 ```
 
-That last row is the useful one: `limit` is a ceiling a shape reaches only when it cannot
-otherwise clear its neighbours, not a target. On an uncrowded face it changes nothing.
+Everything else about how a face is cut up — how near to convex a lobe must stay, how wide the
+seam is, how small a piece may be before it is dropped — is fixed inside the library. Those were
+options once and nobody ever set one, so they read as decisions a caller had to make about a
+face they had not seen. Anything other than `seed` is ignored rather than refused, so a portrait
+saved by an older version still replays.
+
+`inset` is **not** here either — it belongs to `traceFace`.
 
 ### `warmUp()`
 
@@ -269,9 +243,11 @@ const {pieces} = facePieces(outlines);
 document.body.append(watercolor(pieces, {width: outlines.width, height: outlines.height}));
 ```
 
-`watercolor(pieces, options)` returns a detached `<svg>` element — append it, or serialize it
-with `XMLSerializer` and save it. It reads nothing from the document but `createElementNS`, so
-pass a `document` option and it runs under jsdom too.
+#### `watercolor(pieces, options)`
+
+Returns a detached `<svg>` element — append it, or serialize it with `XMLSerializer` and save it.
+It reads nothing from the document but `createElementNS`, so pass a `document` option and it runs
+under jsdom too.
 
 | option                           | default                                                               |                                                                          |
 | -------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |

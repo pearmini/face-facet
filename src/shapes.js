@@ -80,13 +80,19 @@ function fewestPoints(ring, placed, {floor, ceiling, limit, tolerance, gain}) {
   return fallback ?? simplifyTo(ring, ceiling);
 }
 
-// Every option `facePieces` takes, with its default, in one place.
+// The numbers a face is cut up with. Fixed, and deliberately not options.
+//
+// They were options, all thirteen, and in the whole life of this repository not one caller ever
+// set one: not the app, not the eleven cases, not a script, not a fixture. They read as choices
+// and behaved as constants, which asked every reader of the API to decide something they have no
+// way to decide — what 0.65 solidity does to a face they have not seen. Frozen, so that reading
+// them is all anybody does to them.
 //
 // `inset` is not among them, and used not to be true of this list: it was listed here for the
 // sake of one place to read, but it is counted in mask pixels and spent during tracing, so
 // passing it to `facePieces` did nothing at all. It is an argument to `traceFace` now, which is
 // the only function that can act on it.
-export const DEFAULTS = {
+export const GEOMETRY = Object.freeze({
   floor: 3,
   ceiling: 4,
   limit: 24,
@@ -100,20 +106,15 @@ export const DEFAULTS = {
   sliver: 0.001,
   bulk: 0.05,
   trapezoids: 0.25,
-  seed: 42,
-};
+});
 
-// Spreading the caller's options over the defaults is not the same as declaring the defaults in
-// the signature, and the difference bites where nobody looks: `{...DEFAULTS, ...{seed: undefined}}`
-// copies the undefined across, so an option a caller merely mentioned beats the default it meant
-// to keep. `randomLcg(undefined)` then seeds itself from `Math.random()` — eight of the ten test
-// portraits came out differently from one run to the next — and `{seam: undefined}` leaves the gap
-// NaN and quietly redraws the picture.
-export function withDefaults(options = {}) {
-  const merged = {...DEFAULTS};
-  for (const key of Object.keys(options)) if (options[key] !== undefined) merged[key] = options[key];
-  return merged;
-}
+// The one option, because it is the only one a caller has a reason to turn: the same face
+// arranged differently. It fixes which pieces come off four-sided, so the same photograph gives
+// the same picture twice.
+//
+// Its own object rather than a fourteenth key above, so that `changedOptions` in the app cannot
+// record a number nobody can pass as though the portrait depended on it.
+export const DEFAULTS = Object.freeze({seed: 42});
 
 // floor and ceiling are the fewest and the most points a shape may be drawn with, and within
 // that range the most is taken. A shape that cannot clear its neighbours anywhere in it is
@@ -140,16 +141,26 @@ export function withDefaults(options = {}) {
 // image, before it is cut across the middle rather than nibbled at the edge: a neck at four
 // tenths of a percent keeps the even pieces clipping gives it, while a veil at a quarter of
 // the picture is divided first. trapezoids is how often a piece comes off
-// four-sided rather than as a triangle, and seed fixes which ones do, so the same photo gives
-// the same picture twice.
+// four-sided rather than as a triangle; which ones do is the seed's business, above.
 //
 //
 // `traced` is what `traceFace` hands back as `outlines`: the regions as plain geometry,
 // carrying the size of the image they were traced from. Nothing here touches a mask or a
 // photograph, so the same `outlines` always gives the same picture, on any machine.
 export function facePieces(traced, options = {}) {
-  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, trapezoids, seed} =
-    withDefaults(options);
+  // A destructuring default, not a spread over the defaults, and the difference bites where
+  // nobody looks: `{...DEFAULTS, ...{seed: undefined}}` copies the undefined across, so an option
+  // a caller merely mentioned beats the default it meant to keep. `randomLcg(undefined)` then
+  // seeds itself from `Math.random()`, and eight of the ten test portraits came out differently
+  // from one run to the next. A default in the destructure applies on `undefined` by definition,
+  // so the hazard is gone by construction. Do not rewrite this as a spread.
+  const {seed = DEFAULTS.seed} = options;
+  // Anything else a caller passes is ignored rather than refused. A stored portrait replays
+  // through `row.options`, a column nothing can stop from holding a key this version dropped,
+  // and refusing it would turn an old row into a dead page over a number that was its default
+  // anyway. `test/replay.test.js` asserts the ignoring rather than leaving it a claim.
+  const {floor, ceiling, limit, solidity, tolerance, gain, slice, seam, keep, speck, sliver, bulk, trapezoids} =
+    GEOMETRY;
   const {width, height} = traced;
   // Before anything is fitted: one lens per eye, for every face wearing glasses. The segmenter
   // labels glasses rather than lenses, so what it hands over is however many blobs survived —

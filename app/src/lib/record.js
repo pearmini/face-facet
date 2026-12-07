@@ -1,8 +1,8 @@
 // Reached by path rather than through the package entry, where `DEFAULTS` is deliberately not
 // exported: it is the library's business, not a caller's. This app is not a caller — it lives in
-// the repo, as the line below and every script in script/ already assume. Copying the numbers
-// here instead would be worse than reaching for them: `changedOptions` compares against them, so
-// a drifted copy would record an option that is no longer a change, and `npm run rebake` would
+// the repo, as the line below and every script in script/ already assume. Copying the seed here
+// instead would be worse than reaching for it: `changedOptions` compares against it, so a
+// drifted copy would record a seed that is no longer a change, and `npm run rebake` would
 // inherit that silently.
 import {DEFAULTS} from "../../../src/shapes.js";
 import {domainOf} from "../../../shared/watercolor.js";
@@ -45,15 +45,18 @@ function toPiece(shape) {
   return piece;
 }
 
-// Only what was asked for, never the defaults. Storing all fifteen would freeze today's values
-// into every row, so a later change to a default would not reach the portraits already saved —
-// and a replay would quietly keep drawing the old picture while claiming to be current.
+// Only what was asked for, never the default. Storing a seed of 42 in every row would freeze
+// today's value into all of them, so a later change to the default would not reach the portraits
+// already saved — and a replay would quietly keep drawing the old picture while claiming to be
+// current.
+//
+// One key, since `facePieces` now takes one option. Kept as a field rather than written as `{}`,
+// because this column and not the `seed` one is what a replay reads: `FacetPage` and
+// `npm run rebake` both pass `row.options` back in, so a seed recorded only in the column beside
+// it would be a seed that never reached the picture.
 function changedOptions(options = {}) {
-  const changed = {};
-  for (const [key, value] of Object.entries(options)) {
-    if (value !== undefined && value !== DEFAULTS[key]) changed[key] = value;
-  }
-  return changed;
+  const {seed} = options;
+  return seed === undefined || seed === DEFAULTS.seed ? {} : {seed};
 }
 
 export function toRecord({width, height, inset = 0, options = {}, pieces, outlines}) {

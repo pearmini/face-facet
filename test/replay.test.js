@@ -21,7 +21,7 @@ import {randomLcg} from "d3-random";
 import {carve, trimNeedles} from "../src/carve.js";
 import {openEdges} from "../src/triangulate.js";
 import {compactness, polygonArea} from "../src/polygon.js";
-import {facePieces, withDefaults} from "../src/shapes.js";
+import {DEFAULTS, GEOMETRY, facePieces} from "../src/shapes.js";
 import {VERSION} from "./fixture.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
@@ -90,6 +90,25 @@ test("fixtures exist", () => {
   );
 });
 
+// `facePieces` takes one option. Everything that used to be one is a constant now, and a key
+// it no longer reads is ignored rather than refused — a stored portrait replays through an
+// `options` column nothing can stop from holding an old key. Asserted rather than claimed,
+// because an ignoring that nobody checks is indistinguishable from a reading that is broken.
+test("options the library dropped change nothing", () => {
+  const {outline} = cases.find(({outline}) => outline) ?? {};
+  assert.ok(outline, "no readable fixture to test against");
+  const plain = JSON.stringify(facePieces(outline, {}));
+  const stale = JSON.stringify(facePieces(outline, {trapezoids: 0, seam: 1, limit: 4, floor: 7}));
+  assert.equal(stale, plain, "a dropped option still reaches the geometry");
+
+  // And the one that is still live is still live — in both directions, since a seed that only
+  // appeared to work would look exactly like this test passing.
+  assert.notEqual(JSON.stringify(facePieces(outline, {seed: 7})), plain, "seed no longer does anything");
+  // `{seed: undefined}` must land on the default rather than on `randomLcg(undefined)`, which
+  // seeds itself from `Math.random()`. This is the whole reason the destructure is not a spread.
+  assert.equal(JSON.stringify(facePieces(outline, {seed: undefined})), plain, "an undefined seed is not the default");
+});
+
 for (const {name, outline, expected, unreadable} of cases) {
   test(name, async (t) => {
     assert.ok(!unreadable, `${name} could not be read: ${unreadable}`);
@@ -97,9 +116,16 @@ for (const {name, outline, expected, unreadable} of cases) {
     assert.equal(expected.version, VERSION, `${name} was written by another version of the format`);
     // Read from the library rather than copied, or the day a default moves the test goes on
     // measuring against the old one and says everything is well.
-    const options = withDefaults(outline.options ?? {});
-    const slice = options.slice * Math.min(outline.width, outline.height);
-    const tolerance = options.tolerance;
+    // The one thing a fixture may still carry. Anything else in there would be a key this
+    // version of the library has stopped reading, which is drift rather than a setting.
+    const options = outline.options ?? {};
+    assert.deepEqual(
+      Object.keys(options).filter((key) => key !== "seed"),
+      [],
+      `${name} carries options the library no longer reads`,
+    );
+    const slice = GEOMETRY.slice * Math.min(outline.width, outline.height);
+    const tolerance = GEOMETRY.tolerance;
     // Flattened once, because the fixture is deliberately flat: `toFixture` already refuses to
     // mirror the API — it splits one result into two files, filters every shape through `FIELDS`,
     // parks `landmarks` in the outline half and stores no `contours` at all. A `stages` object
@@ -162,9 +188,9 @@ for (const {name, outline, expected, unreadable} of cases) {
         for (const seed of [1, 42, 7777]) {
           const pieces = carve(shape.points, {
             random: randomLcg(seed),
-            trapezoids: options.trapezoids,
-            least: options.bulk * outline.width * outline.height,
-            smallest: options.sliver * outline.width * outline.height,
+            trapezoids: GEOMETRY.trapezoids,
+            least: GEOMETRY.bulk * outline.width * outline.height,
+            smallest: GEOMETRY.sliver * outline.width * outline.height,
             gap: slice,
           });
           assert.ok(pieces?.length, `${name} ${shape.region} #${shape.id} carved into nothing at seed ${seed}`);
@@ -298,7 +324,7 @@ for (const {name, outline, expected, unreadable} of cases) {
 
       // The shapes are carved in the order they were placed, which is the order they are
       // returned in reversed — they are flipped at the end so the big ones are painted first.
-      const random = randomLcg(options.seed);
+      const random = randomLcg(options.seed ?? DEFAULTS.seed);
       const drawnPieces = drawn(replayed.pieces);
       let at = 0;
       let worst = Infinity;
@@ -306,9 +332,9 @@ for (const {name, outline, expected, unreadable} of cases) {
         const pieces =
           carve(shape.points, {
             random,
-            trapezoids: options.trapezoids,
-            least: options.bulk * outline.width * outline.height,
-            smallest: options.sliver * outline.width * outline.height,
+            trapezoids: GEOMETRY.trapezoids,
+            least: GEOMETRY.bulk * outline.width * outline.height,
+            smallest: GEOMETRY.sliver * outline.width * outline.height,
             gap: slice,
           }) ?? [];
         for (const raw of pieces) {
