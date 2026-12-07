@@ -3,7 +3,7 @@
 // Outside `src/`, because the library returns geometry and draws nothing. Not inside the app or
 // the dev page either: they paint the same washes three ways — React elements, a serialized SVG
 // per piece to rasterize, `d3-selection` against a live document — and a copy each would drift
-// until someone compared a screenshot with their phone. Published as `face-facet/watercolor`,
+// until someone compared a screenshot with their phone. Published as part of `face-facet/draw`,
 // narrowed to `watercolor()` by `index.js` beside it. Nothing is imported, so nothing lands in
 // the lockfile of somebody who installed this for its geometry and never paints.
 
@@ -69,6 +69,13 @@ export function domainOf(shapes) {
     if (!seen.includes(name)) seen.push(name);
   }
   return seen;
+}
+
+// `domain` is either the feature order itself or the shapes to take it from, so a caller with
+// `pieces` in hand never has to name the order to make six panels agree.
+export function orderOf(domain, fallback) {
+  if (!domain) return domainOf(fallback);
+  return domainOf(domain.map((d) => (typeof d === "string" ? {region: d} : d)));
 }
 
 export function colorOf(shape, palette) {
@@ -168,7 +175,8 @@ export function watercolor(
     height,
     background = PAPER,
     colors = OBSERVABLE10,
-    // `domain` is a stored feature order; `palette` is a ready-made scale and beats both.
+    // `domain` is a feature order or the shapes to take it from; `palette` is a ready-made
+    // scale and beats both.
     domain,
     palette,
     wobble = WASH.wobble,
@@ -192,7 +200,7 @@ export function watercolor(
   // Unique across the document: two pictures, and the second would reach for the first's filters.
   const mark = `facet${count++}`;
   const pieces = shapes.filter(isDrawable);
-  const paint = palette ?? makePalette(domain ?? domainOf(pieces), colors);
+  const paint = palette ?? makePalette(orderOf(domain, pieces), colors);
   const box = [-pad, -pad, width + pad * 2, height + pad * 2];
 
   const svg = el("svg", {xmlns: NS, width: box[2], height: box[3], viewBox: box.join(" ")});

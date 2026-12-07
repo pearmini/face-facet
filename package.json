@@ -38,13 +38,14 @@
   "unpkg": "dist/face-facet.umd.min.js",
   "exports": {
     ".": "./src/index.js",
-    "./watercolor": "./shared/index.js"
+    "./draw": "./shared/index.js"
   },
   "files": [
     "dist",
     "src",
     "shared/index.js",
-    "shared/watercolor.js"
+    "shared/watercolor.js",
+    "shared/linework.js"
   ],
   "scripts": {
     "dev": "vite",
