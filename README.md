@@ -256,6 +256,49 @@ Fetches both models without asking them to look at anything. It exists because t
 warm them up through `traceFace`: a blank canvas finds no face, so it returns before reaching the
 segmenter — which is the model worth warming.
 
+### `face-facet/watercolor`
+
+The library draws nothing, and that does not change. But the washes in the pictures above are
+the part nobody can rediscover from `pieces` alone, so the look ships beside it as data — no
+DOM, no renderer, no dependencies — and you do the drawing.
+
+```js
+import {WASH, domainOf, makePalette, colorOf, isDrawable, shapeNode} from "face-facet/watercolor";
+```
+
+| export                                                                        | what it is                                                            |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `shapeNode(shape, {fill, strokeWidth})`                                       | an element name and its attributes. Knows a lens is a ring            |
+| `paperFilterMarkup(grain)`                                                    | the paper-grain filter, as the innerHTML of a `<filter>`              |
+| `washFilterMarkup(seed, reach)`                                               | the five-stage wash: displace, blur, threshold, composite             |
+| `reachOf(shape, wobble)`                                                      | how far a wash wanders, by area — an iris must not ripple like a coat |
+| `FILTER_REGION`                                                               | `-40%` / `180%`. Smaller and the paint is clipped square              |
+| `makePalette(domain, colors?)`, `domainOf(shapes)`, `colorOf(shape, palette)` | colour by feature                                                     |
+| `feature(region)`                                                             | drops the side and the `#2`, so a left and a right are one colour     |
+| `isDrawable(shape)`                                                           | whether a shape carries the fields its own `type` needs               |
+| `WASH`, `PAPER`, `OBSERVABLE10`                                               | the three numbers that make the mark, the paper, the colours          |
+
+That is the whole of it — the rest is yours:
+
+```js
+const palette = makePalette(domainOf(pieces));
+const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+pieces.filter(isDrawable).forEach((piece, i) => {
+  const fill = colorOf(piece, palette);
+  const {name, attributes} = shapeNode(piece, {fill, strokeWidth: WASH.strokeWidth});
+  const node = document.createElementNS(svg.namespaceURI, name);
+  for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
+  // …then a <filter> per piece from washFilterMarkup(i, reachOf(piece, WASH.wobble)),
+  // and a group with mix-blend-mode: multiply so two washes deepen where they overlap.
+  svg.append(node);
+});
+```
+
+It has no imports of its own, so it also loads straight from a CDN with no bundler:
+`https://cdn.jsdelivr.net/npm/face-facet@0.2.0/shared/watercolor.js`.
+
 ## Privacy
 
 The camera frame is drawn, measured and discarded in the browser. No photograph is produced,

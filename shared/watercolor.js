@@ -10,10 +10,30 @@
 // plain data — which is also what makes the app's "does the landed picture match the dev page"
 // check meaningful: both sides are reading the same definition.
 //
-// `src/` does not import this, so it is not part of the published library.
+// `src/` does not import this and the entry point does not re-export it, so the library itself
+// still returns geometry and draws nothing. It is published beside it, as `face-facet/watercolor`,
+// because the look is the part nobody can rediscover from `pieces` alone: the two filter stacks,
+// the area-to-wobble curve, and the fact that a lens is a ring rather than a filled ellipse.
+// Drawing stays the caller's business; this is only what to draw it with.
+//
+// Nothing is imported here, and that is deliberate. `scaleOrdinal` and `schemeObservable10` were
+// the only two, between them a dozen lines and ten strings — cheaper to carry than to put two
+// packages into the lockfile of everybody who installs this for its geometry and never paints.
 
-import {schemeObservable10} from "d3-scale-chromatic";
-import {scaleOrdinal} from "d3-scale";
+// The default colours, which are Observable 10. Exported because a caller choosing their own
+// wants to see what they are replacing, and because `makePalette` is useless without them.
+export const OBSERVABLE10 = [
+  "#4269d0",
+  "#efb118",
+  "#ff725c",
+  "#6cc5b0",
+  "#3ca951",
+  "#ff8ab7",
+  "#a463f2",
+  "#97bbf5",
+  "#9c6b4e",
+  "#9498a0",
+];
 
 // The ground the washes are laid on. Paper rather than black, because they multiply against
 // it and black would simply swallow them; every other panel stays dark.
@@ -58,10 +78,16 @@ export function feature(region = "") {
 // screen and is not stable at all in a grid of other people's portraits: the same hair would
 // take whichever colour its card happened to load into. The cost of a fresh scale is that the
 // order has to be fed in deliberately — see `domainOf`.
-export function makePalette(domain) {
-  const scale = scaleOrdinal(schemeObservable10);
-  if (domain) scale.domain(domain);
-  return scale;
+// A name it has not seen extends the order rather than falling back to grey, which is what
+// `scaleOrdinal` did and what the `domain` argument exists to make unnecessary: pass the stored
+// order and nothing is ever unknown, omit it and colours are handed out as features turn up.
+export function makePalette(domain, colors = OBSERVABLE10) {
+  const order = domain ? [...domain] : [];
+  return (name) => {
+    let i = order.indexOf(name);
+    if (i < 0) i = order.push(name) - 1;
+    return colors[i % colors.length];
+  };
 }
 
 // The order the colours get handed out in, as data. Store this next to a picture and it keeps
