@@ -273,23 +273,14 @@ That is the whole of it. `watercolor(pieces, options)` returns a detached `<svg>
 append it, or serialize it with `XMLSerializer` and save it. It reads nothing from the document
 but `createElementNS`, so pass a `document` option and it runs under jsdom too.
 
-| option                           | default                                                               |                                                                   |
-| -------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `width`, `height`                | required                                                              | the frame the pieces were measured in                             |
-| `pad`                            | `24`                                                                  | room around it, or a wash is cut off square at the edge           |
-| `background`                     | `"#fbf8f1"`                                                           | paper. `null` for none, but washes multiply and need a ground     |
-| `colors`                         | [Observable 10](https://observablehq.com/@observablehq/observable-10) | any list of any length, handed out by feature                     |
-| `domain`                         | derived                                                               | from `domainOf(pieces)`. Store it and a picture keeps its colours |
-| `wobble`, `grain`, `strokeWidth` | `18`, `0.08`, `3.5`                                                   | how far the paint wanders, the paper's tooth, the line            |
-
-It has no imports of its own, so it also loads straight from a CDN with no bundler:
-`https://cdn.jsdelivr.net/npm/face-facet@0.2.0/shared/index.js`.
-
-Nothing else is exported. Drawing some other way — React elements, a canvas, a string on a
-server — means the marks themselves, and those live in `shared/watercolor.js` in this
-repository, which is worth reading: the shape-to-SVG ladder, the two filter stacks as markup,
-and the area-to-wobble curve are about thirty lines between them. They are deliberately not a
-published promise, because then SVG-or-canvas and the shape of every option become ones too.
+| option                           | default                                                               |                                                                                         |
+| -------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `width`, `height`                | required                                                              | the frame the pieces were measured in                                                   |
+| `pad`                            | `24`                                                                  | room around it, or a wash is cut off square at the edge                                 |
+| `background`                     | `"#fbf8f1"`                                                           | paper. `null` for none, but washes multiply and need a ground                           |
+| `colors`                         | [Observable 10](https://observablehq.com/@observablehq/observable-10) | any list of any length, handed out by feature                                           |
+| `domain`                         | derived                                                               | the feature order colours are handed out in. Store it with a portrait and it keeps them |
+| `wobble`, `grain`, `strokeWidth` | `18`, `0.08`, `3.5`                                                   | how far the paint wanders, the paper's tooth, the line                                  |
 
 ## Privacy
 
