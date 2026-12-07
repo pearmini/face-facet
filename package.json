@@ -1,6 +1,6 @@
 {
   "name": "face-facet",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Turn a face photo into geometric shapes.",
   "author": {
     "name": "Bairui SU",
@@ -37,11 +37,15 @@
   "jsdelivr": "dist/face-facet.umd.min.js",
   "unpkg": "dist/face-facet.umd.min.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./draw": "./shared/index.js"
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "shared/index.js",
+    "shared/watercolor.js",
+    "shared/linework.js"
   ],
   "scripts": {
     "dev": "vite",

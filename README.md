@@ -256,6 +256,63 @@ Fetches both models without asking them to look at anything. It exists because t
 warm them up through `traceFace`: a blank canvas finds no face, so it returns before reaching the
 segmenter — which is the model worth warming.
 
+### `face-facet/draw`
+
+The library itself draws nothing, and that does not change. But the washes in the pictures above
+are the part nobody can rediscover from `pieces` alone, so the look ships beside it, opt-in:
+
+```js
+import {facePieces} from "face-facet";
+import {watercolor} from "face-facet/draw";
+
+const {pieces} = facePieces(outlines);
+document.body.append(watercolor(pieces, {width: outlines.width, height: outlines.height}));
+```
+
+`watercolor(pieces, options)` returns a detached `<svg>` element — append it, or serialize it
+with `XMLSerializer` and save it. It reads nothing from the document but `createElementNS`, so
+pass a `document` option and it runs under jsdom too.
+
+| option                           | default                                                               |                                                                          |
+| -------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `width`, `height`                | required                                                              | the frame the pieces were measured in                                    |
+| `pad`                            | `24`                                                                  | room around it, or a wash is cut off square at the edge                  |
+| `background`                     | `"#fbf8f1"`                                                           | paper. `null` for none, but washes multiply and need a ground            |
+| `colors`                         | [Observable 10](https://observablehq.com/@observablehq/observable-10) | any list of any length, handed out by feature                            |
+| `domain`                         | derived                                                               | the colour order: a list of feature names, or the shapes to read it from |
+| `wobble`, `grain`, `strokeWidth` | `18`, `0.08`, `3.5`                                                   | how far the paint wanders, the paper's tooth, the line                   |
+
+#### `linework(shapes, options)`
+
+The same shapes drawn as line work instead of washes — mostly for showing the working. Every
+step of the pipeline above is a shape array in the same format, so one function draws any of
+them, or the finished `pieces`, or `outlines`, whose rings are in the mask's own coordinates and
+are lifted here.
+
+```js
+import {linework} from "face-facet/draw";
+
+const {pieces, stages} = facePieces(outlines);
+
+for (const step of [outlines, stages.contours, stages.lobes, stages.placements, stages.shapes, pieces]) {
+  // `domain: pieces` so all six panels colour the same feature the same way
+  document.body.append(linework(step, {width: outlines.width, height: outlines.height, domain: pieces, size: 230}));
+}
+```
+
+Also returns a detached `<svg>`. `width` and `height` are required, except on `outlines`, which
+carries its own.
+
+| option   | default           |                                                                      |
+| -------- | ----------------- | -------------------------------------------------------------------- |
+| `fill`   | `false`           | hollow by default: these are read by where shapes do and do not meet |
+| `ink`    | —                 | one colour for everything, instead of one per feature                |
+| `stroke` | `3`               | line width. A lens ignores it and uses its own `thickness`           |
+| `size`   | the frame's width | rendered width in px, with the height following                      |
+| `pad`    | `0`               | room around the frame                                                |
+| `colors` | Dark2             | ink on white, where Observable 10 reads as washed out                |
+| `domain` | derived           | as above — pass the same shapes to every panel and they all agree    |
+
 ## Privacy
 
 The camera frame is drawn, measured and discarded in the browser. No photograph is produced,

@@ -2,6 +2,7 @@ import {
   FILTER_REGION,
   WASH,
   colorOf,
+  isDrawable,
   paperFilterMarkup,
   reachOf,
   shapeNode,
@@ -220,15 +221,19 @@ export async function bakeSprites(
   shapes,
   {scale = 1, palette, wobble = WASH.wobble, grain = WASH.grain, strokeWidth = WASH.strokeWidth, signal} = {},
 ) {
+  // The same list `watercolor()` draws. It skips a piece that cannot be drawn, and since both
+  // the seed and the paint order are the index into this list, baking from the unfiltered one
+  // would put every later piece on a different grain than the picture it is checked against.
+  const drawable = shapes.filter(isDrawable);
   const sprites = [];
-  for (let index = 0; index < shapes.length; index++) {
+  for (let index = 0; index < drawable.length; index++) {
     if (signal?.aborted) {
       // Anything already baked is a live ImageBitmap holding GPU memory, and nobody else has a
       // reference to it. Dropping the array without closing them leaks across every retake.
       closeSprites(sprites);
       throw new DOMException("baking cancelled", "AbortError");
     }
-    const shape = shapes[index];
+    const shape = drawable[index];
     const rect = snapOut(bakeRect(shape), scale);
     // A shape with no extent paints nothing on the page either, so it is skipped rather than
     // rasterized into a zero-sized canvas, which throws in some browsers.

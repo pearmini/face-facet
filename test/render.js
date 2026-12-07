@@ -1,17 +1,7 @@
 import {create} from "d3-selection";
 import rough from "roughjs";
 import polygonClipping from "polygon-clipping";
-import {
-  FILTER_REGION,
-  PAPER,
-  WASH,
-  colorOf,
-  makePalette,
-  paperFilterMarkup,
-  reachOf,
-  shapeNode,
-  washFilterMarkup,
-} from "../shared/watercolor.js";
+import {colorOf, makePalette, watercolor} from "../shared/watercolor.js";
 
 // The look itself — the colours, the filter stacks, the shape of each mark — lives in
 // shared/watercolor.js, because the app draws the same washes from the same definitions and the
@@ -255,9 +245,6 @@ export function renderRough(
   return svg.node();
 }
 
-// Unique within the page, so two panels do not share a filter.
-let brushCount = 0;
-
 // The same shapes as washes of paint, after Veltman's watercolor.
 //
 // Three things make the mark. Fractal noise displaces the outline, so a ruled edge comes out
@@ -269,61 +256,13 @@ let brushCount = 0;
 // polygon has none, so blurring and thresholding one only rounds its corners — the displacement
 // is what this needed and that did not.
 //
-// Every wash multiplies, so where two overlap the colour deepens the way two passes of paint
-// would, and each shape is its own group because multiply applies between groups and not
-// within one. On a white ground: black would simply swallow them.
-export function renderWatercolor(
-  shapes,
-  {
-    width = 400,
-    height = 400,
-    background = PAPER,
-    wobble = WASH.wobble,
-    grain = WASH.grain,
-    strokeWidth = WASH.strokeWidth,
-    scheme = pagePalette,
-    pad = 0,
-  } = {},
-) {
-  const mark = `wc${brushCount++}`;
-  const view = frame(width, height, pad);
-  const svg = create("svg")
-    .attr("xmlns", "http://www.w3.org/2000/svg")
-    .attr("width", view.width)
-    .attr("height", view.height)
-    .attr("viewBox", view.box);
-
-  const defs = svg.append("defs");
-  svg
-    .append("rect")
-    .attr("x", view.x)
-    .attr("y", view.y)
-    .attr("width", view.width)
-    .attr("height", view.height)
-    .attr("fill", background);
-
-  const paper = defs.append("filter").attr("id", `${mark}-paper`);
-  Object.entries(FILTER_REGION).forEach(([k, v]) => paper.attr(k, v));
-  paper.html(paperFilterMarkup(grain));
-
-  shapes.forEach((shape, i) => {
-    const fill = colorOf(shape, scheme);
-    const reach = reachOf(shape, wobble);
-    const wash = defs.append("filter").attr("id", `${mark}-wash${i}`);
-    Object.entries(FILTER_REGION).forEach(([k, v]) => wash.attr(k, v));
-    wash.html(washFilterMarkup(i, reach));
-
-    const group = svg.append("g").attr("filter", `url(#${mark}-paper)`).style("mix-blend-mode", "multiply");
-
-    // The mark comes back as an element name and a bag of attributes rather than as markup, so
-    // this can set them through d3 while the app serializes the same bag into a sprite.
-    const {name, attributes} = shapeNode(shape, {fill, strokeWidth});
-    const node = group.append(name);
-    for (const [key, value] of Object.entries(attributes)) node.attr(key, value);
-    node.attr("filter", `url(#${mark}-wash${i})`).attr("data-region", shape.region);
-  });
-
-  return svg.node();
+// All of which now lives in `watercolor()`, in the shared module, where strangers can reach it.
+// This was fifty lines of `d3-selection` building exactly what that function builds — proven by
+// serializing both on all ten fixtures and diffing the strings, which came out identical but for
+// d3 writing `multiply;` where `setAttribute` writes `multiply`. The remaining job is the one
+// this page's other renderers also do: fill in the panel's defaults.
+export function renderWatercolor(shapes, {width = 400, height = 400, scheme = pagePalette, pad = 0, ...rest} = {}) {
+  return watercolor(shapes, {width, height, palette: scheme, pad, ...rest});
 }
 
 function closest(A, B) {
