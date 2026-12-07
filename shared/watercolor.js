@@ -4,7 +4,7 @@
 // the dev page either: they paint the same washes three ways — React elements, a serialized SVG
 // per piece to rasterize, `d3-selection` against a live document — and a copy each would drift
 // until someone compared a screenshot with their phone. Published as part of `face-facet/draw`,
-// narrowed to `watercolor()` by `index.js` beside it. Nothing is imported, so nothing lands in
+// narrowed by `index.js` beside it to `watercolor()`, which `linework.js` joins. Nothing is imported, so nothing lands in
 // the lockfile of somebody who installed this for its geometry and never paints.
 
 // The default colours, which are Observable 10. Any list of any length works instead.
@@ -53,7 +53,9 @@ export function feature(region = "") {
 // scale: shared, a card in a grid of portraits would take whichever colours it happened to load
 // into. Which is what passing the order in is for — see `domainOf`.
 export function makePalette(domain, colors = OBSERVABLE10) {
-  const order = domain ? [...domain] : [];
+  // De-duplicated, because a stored order arrives from a public row and a name repeated in it
+  // would eat a colour slot and shift every feature after it onto the wrong one.
+  const order = domain ? [...new Set(domain)] : [];
   return (name) => {
     let i = order.indexOf(name);
     if (i < 0) i = order.push(name) - 1;

@@ -290,6 +290,8 @@ them, or the finished `pieces`, or `outlines`, whose rings are in the mask's own
 are lifted here.
 
 ```js
+import {linework} from "face-facet/draw";
+
 const {pieces, stages} = facePieces(outlines);
 
 for (const step of [outlines, stages.contours, stages.lobes, stages.placements, stages.shapes, pieces]) {
