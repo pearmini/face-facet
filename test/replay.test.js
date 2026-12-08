@@ -95,15 +95,21 @@ test("fixtures exist", () => {
 // `options` column nothing can stop from holding an old key. Asserted rather than claimed,
 // because an ignoring that nobody checks is indistinguishable from a reading that is broken.
 test("options the library dropped change nothing", () => {
-  const {outline} = cases.find(({outline}) => outline) ?? {};
-  assert.ok(outline, "no readable fixture to test against");
+  // Named, not whichever fixture happens to sort first, and several seeds rather than one.
+  // Both because a seed changing nothing is not the same as a seed being broken:
+  // `reportWeldedHair` draws at 7 exactly what it draws at 42 — the two streams make the same
+  // choices on it, while every other seed tried moves it — so had it sorted first, a single
+  // `seed: 7` check would have failed over a coincidence.
+  const {outline} = cases.find(({name}) => name === "portraitGlasses") ?? {};
+  assert.ok(outline, "portraitGlasses is missing — point this at another fixture");
   const plain = JSON.stringify(facePieces(outline, {}));
   const stale = JSON.stringify(facePieces(outline, {trapezoids: 0, seam: 1, limit: 4, floor: 7}));
   assert.equal(stale, plain, "a dropped option still reaches the geometry");
 
   // And the one that is still live is still live — in both directions, since a seed that only
   // appeared to work would look exactly like this test passing.
-  assert.notEqual(JSON.stringify(facePieces(outline, {seed: 7})), plain, "seed no longer does anything");
+  const moved = [1, 7, 7777].filter((seed) => JSON.stringify(facePieces(outline, {seed})) !== plain);
+  assert.ok(moved.length, "no seed changes the picture, so seed no longer does anything");
   // `{seed: undefined}` must land on the default rather than on `randomLcg(undefined)`, which
   // seeds itself from `Math.random()`. This is the whole reason the destructure is not a spread.
   assert.equal(JSON.stringify(facePieces(outline, {seed: undefined})), plain, "an undefined seed is not the default");
