@@ -12,6 +12,7 @@
 import {resolve} from "node:path";
 import {createServer} from "vite";
 import {chromium} from "playwright";
+import {GEOMETRY} from "../src/shapes.js";
 
 // What counts as the same picture.
 //
@@ -32,12 +33,13 @@ import {chromium} from "playwright";
 // would score hundreds.
 const LIMITS = {
   mean: 0.2,
-  // As a share of the picture, not a flat count, and pegged to a constant the library already
-  // has: `sliver` is 0.001, the smallest a piece may be before it is dropped. A quarter of that
-  // is the allowance here, so the check fails long before anything the library would actually
-  // draw could go missing, while leaving room for a hairline to thicken to two or three pixels
-  // where an edge runs flat.
-  solidShare: 0.00025,
+  // As a share of the picture, not a flat count, and taken from the constant the library
+  // already has rather than written out again: `sliver` is the smallest a piece may be before
+  // it is dropped. A quarter of that is the allowance here, so the check fails long before
+  // anything the library would actually draw could go missing, while leaving room for a
+  // hairline to thicken to two or three pixels where an edge runs flat. Read rather than
+  // copied, because a copy would go on allowing a quarter of the old `sliver` the day it moved.
+  solidShare: GEOMETRY.sliver / 4,
 };
 
 const shotAt = process.argv.indexOf("--shot");
