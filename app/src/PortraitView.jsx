@@ -1,9 +1,10 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {domainOf, watercolor} from "../../shared/watercolor.js";
 import Reveal from "./Reveal.jsx";
 import {cropPortrait} from "./revealAnimation.js";
 
 /**
- * A finished portrait, with the two controls every finished portrait has.
+ * A finished portrait, with the controls every finished portrait has.
  *
  * Both places that show one — the screen after you take a photograph, and a saved
  * portrait's own page — were drifting: the same picture at a different distance from its
@@ -11,8 +12,9 @@ import {cropPortrait} from "./revealAnimation.js";
  * and the download cannot disagree, and each page adds only the buttons that are its own —
  * `lead` before the shared pair, `children` after.
  *
- * It owns the download because the file does not exist until the last piece lands: the canvas
- * is the whole window, so what leaves has to be cut out of it when the reveal completes.
+ * It owns the PNG because that file does not exist until the last piece lands: the canvas
+ * is the whole window, so what leaves has to be cut out of it when the reveal completes. The SVG
+ * owes the canvas nothing — it is painted straight from `pieces`.
  */
 export default function PortraitView({
   pieces,
@@ -26,6 +28,11 @@ export default function PortraitView({
 }) {
   const [replayKey, setReplayKey] = useState(0);
   const [download, setDownload] = useState(null);
+
+  // Settled here rather than left to each renderer's own fallback: the canvas and the SVG hand
+  // their feature order to different functions, and a colour order derived twice is a colour
+  // order that can disagree. Derived once, the file is the picture.
+  const domain = useMemo(() => paletteDomain ?? domainOf(pieces ?? []), [paletteDomain, pieces]);
 
   // Each encode is stamped, because `toBlob` callbacks are unordered: press Replay twice and
   // the older picture's callback can land last and win. The stamp also decides which URL to
@@ -53,6 +60,18 @@ export default function PortraitView({
     }, "image/png");
   }, []);
 
+  // Built on the press, not held ready: a portrait serializes to tens of kilobytes, and keeping a
+  // blob URL alive through every render for a button most visitors never touch is a leak paid for
+  // nothing. Revoking straight after `click()` is safe — the download already holds its own
+  // reference.
+  const onSvg = useCallback(() => {
+    const markup = new XMLSerializer().serializeToString(watercolor(pieces, {width, height, domain}));
+    const href = URL.createObjectURL(new Blob([markup], {type: "image/svg+xml"}));
+    const a = Object.assign(document.createElement("a"), {href, download: `${name}.svg`});
+    a.click();
+    URL.revokeObjectURL(href);
+  }, [pieces, width, height, domain, name]);
+
   return (
     <>
       <div className="viewport viewport--art">
@@ -60,7 +79,7 @@ export default function PortraitView({
           pieces={pieces}
           width={width}
           height={height}
-          paletteDomain={paletteDomain}
+          paletteDomain={domain}
           replayKey={replayKey}
           onSettled={onSettled}
           onError={onError}
@@ -81,8 +100,11 @@ export default function PortraitView({
           aria-disabled={download ? undefined : "true"}
           tabIndex={download ? undefined : -1}
         >
-          Download
+          Download PNG
         </a>
+        <button type="button" className="btn" onClick={onSvg}>
+          Download SVG
+        </button>
         {children}
       </div>
     </>
