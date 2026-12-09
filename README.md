@@ -304,9 +304,15 @@ In a browser, that string is a download:
 ```js
 const href = URL.createObjectURL(new Blob([markup], {type: "image/svg+xml"}));
 const a = Object.assign(document.createElement("a"), {href, download: "face-facet.svg"});
+document.body.append(a);
 a.click();
-URL.revokeObjectURL(href);
+a.remove();
+setTimeout(() => URL.revokeObjectURL(href), 1000);
 ```
+
+In the document, and revoked a beat later, for two browsers rather than for tidiness: Firefox
+does not follow a click on a detached anchor, and Safari can cancel a download whose URL is
+revoked in the same task that started it.
 
 In Node there is no `document` to take one from, so hand `watercolor` one:
 

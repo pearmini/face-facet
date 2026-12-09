@@ -41,7 +41,12 @@ export default function PortraitView({
   // Settled here rather than left to each renderer's own fallback: the canvas and the SVG hand
   // their feature order to different functions, and a colour order derived twice is a colour
   // order that can disagree. Derived once, the file is the picture.
-  const domain = useMemo(() => paletteDomain ?? domainOf(pieces ?? []), [paletteDomain, pieces]);
+  // `Array.isArray` for the same reason `Watercolor.jsx` has it: on a saved portrait's page this
+  // arrives straight out of a public jsonb column, and `orderOf` would throw on anything else.
+  const domain = useMemo(
+    () => (Array.isArray(paletteDomain) ? paletteDomain : domainOf(pieces ?? [])),
+    [paletteDomain, pieces],
+  );
 
   // Dated, so a second download is its own file rather than "face-facet (1).svg", and a folder
   // of them sorts into the order they were made. One stem for both formats, taken when the
@@ -59,10 +64,15 @@ export default function PortraitView({
   // A ref as well as state, because the unmount cleanup has to free whatever URL is current
   // without reading it back out of a setter.
   const url = useRef(null);
+  // The SVG's own, freed on the next press rather than straight after `click()`: Safari can
+  // cancel a download whose URL is revoked in the same task that started it.
+  const svgUrl = useRef(null);
   useEffect(
     () => () => {
-      if (url.current) URL.revokeObjectURL(url.current);
-      url.current = null;
+      for (const ref of [url, svgUrl]) {
+        if (ref.current) URL.revokeObjectURL(ref.current);
+        ref.current = null;
+      }
     },
     [],
   );
@@ -79,16 +89,23 @@ export default function PortraitView({
   }, []);
 
   // Built on the press, not held ready: a portrait serializes to tens of kilobytes, and keeping a
-  // blob URL alive through every render for a button most visitors never touch is a leak paid for
-  // nothing. Revoking straight after `click()` is safe — the download already holds its own
-  // reference.
+  // blob URL alive through every render for a button most visitors never touch is a leak paid
+  // for nothing.
   const onSvg = useCallback(() => {
-    const markup = new XMLSerializer().serializeToString(watercolor(pieces, {width, height, domain}));
-    const href = URL.createObjectURL(new Blob([markup], {type: "image/svg+xml"}));
-    const a = Object.assign(document.createElement("a"), {href, download: `${stem}.svg`});
-    a.click();
-    URL.revokeObjectURL(href);
-  }, [pieces, width, height, domain, stem]);
+    try {
+      const markup = new XMLSerializer().serializeToString(watercolor(pieces, {width, height, domain}));
+      if (svgUrl.current) URL.revokeObjectURL(svgUrl.current);
+      svgUrl.current = URL.createObjectURL(new Blob([markup], {type: "image/svg+xml"}));
+      const a = Object.assign(document.createElement("a"), {href: svgUrl.current, download: `${stem}.svg`});
+      // In the document before the press: Firefox does not follow a click on a detached anchor.
+      document.body.append(a);
+      a.click();
+      a.remove();
+    } catch (error) {
+      // The page has somewhere to put this; a button that quietly does nothing has not.
+      onError?.(error);
+    }
+  }, [pieces, width, height, domain, stem, onError]);
 
   return (
     <>
