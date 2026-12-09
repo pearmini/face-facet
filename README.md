@@ -258,40 +258,6 @@ under jsdom too.
 | `domain`                         | derived                                                               | the colour order: a list of feature names, or the shapes to read it from |
 | `wobble`, `grain`, `strokeWidth` | `18`, `0.08`, `3.5`                                                   | how far the paint wanders, the paper's tooth, the line                   |
 
-#### Export as SVG
-
-The element is detached and standalone, so a file is one line:
-
-```js
-const markup = new XMLSerializer().serializeToString(watercolor(pieces, {width, height}));
-```
-
-In a browser, that string is a download:
-
-```js
-const href = URL.createObjectURL(new Blob([markup], {type: "image/svg+xml"}));
-const a = Object.assign(document.createElement("a"), {href, download: "face-facet.svg"});
-a.click();
-URL.revokeObjectURL(href);
-```
-
-In Node there is no `document` to take one from, so hand `watercolor` one:
-
-```js
-import {JSDOM} from "jsdom";
-
-const {window} = new JSDOM();
-const svg = watercolor(pieces, {width, height, document: window.document});
-writeFileSync("face-facet.svg", svg.outerHTML);
-```
-
-`outerHTML` rather than `XMLSerializer` there: jsdom repeats the `xmlns` the element already
-carries, and a duplicate attribute is not well-formed XML, so the file comes out unreadable. In a
-browser either serializer gives the same bytes.
-
-Each wash is its own SVG filter, so expect 11–25 kB for a portrait, depending on how many pieces
-it has. `linework` draws the same face in 2–5 kB.
-
 #### `linework(shapes, options)`
 
 The same shapes drawn as line work instead of washes — mostly for showing the working. Every
@@ -322,6 +288,42 @@ carries its own.
 | `pad`    | `0`               | room around the frame                                                |
 | `colors` | Dark2             | ink on white, where Observable 10 reads as washed out                |
 | `domain` | derived           | as above — pass the same shapes to every panel and they all agree    |
+
+## Export as SVG
+
+What `watercolor` and `linework` return is a detached `<svg>` element that stands on its own —
+it carries its `xmlns`, and its filters are named so that two of them on one page cannot collide.
+So a file is one line:
+
+```js
+const markup = new XMLSerializer().serializeToString(watercolor(pieces, {width, height}));
+```
+
+In a browser, that string is a download:
+
+```js
+const href = URL.createObjectURL(new Blob([markup], {type: "image/svg+xml"}));
+const a = Object.assign(document.createElement("a"), {href, download: "face-facet.svg"});
+a.click();
+URL.revokeObjectURL(href);
+```
+
+In Node there is no `document` to take one from, so hand `watercolor` one:
+
+```js
+import {JSDOM} from "jsdom";
+
+const {window} = new JSDOM();
+const svg = watercolor(pieces, {width, height, document: window.document});
+writeFileSync("face-facet.svg", svg.outerHTML);
+```
+
+`outerHTML` rather than `XMLSerializer` there: jsdom repeats the `xmlns` the element already
+carries, and a duplicate attribute is not well-formed XML, so the file comes out unreadable. In a
+browser either serializer gives the same bytes.
+
+Each wash is its own SVG filter, so expect 11–25 kB for a portrait, depending on how many pieces
+it has. `linework` draws the same face in 2–5 kB.
 
 ## Privacy
 
