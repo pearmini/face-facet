@@ -289,6 +289,48 @@ carries its own.
 | `colors` | Dark2             | ink on white, where Observable 10 reads as washed out                |
 | `domain` | derived           | as above — pass the same shapes to every panel and they all agree    |
 
+## Export as SVG
+
+What `watercolor` and `linework` return is a detached `<svg>` element that stands on its own —
+it carries its `xmlns`, and its filters are named so that two of them on one page cannot collide.
+So a file is one line:
+
+```js
+const markup = new XMLSerializer().serializeToString(watercolor(pieces, {width, height}));
+```
+
+In a browser, that string is a download:
+
+```js
+const href = URL.createObjectURL(new Blob([markup], {type: "image/svg+xml"}));
+const a = Object.assign(document.createElement("a"), {href, download: "face-facet.svg"});
+document.body.append(a);
+a.click();
+a.remove();
+setTimeout(() => URL.revokeObjectURL(href), 1000);
+```
+
+In the document, and revoked a beat later, for two browsers rather than for tidiness: Firefox
+does not follow a click on a detached anchor, and Safari can cancel a download whose URL is
+revoked in the same task that started it.
+
+In Node there is no `document` to take one from, so hand `watercolor` one:
+
+```js
+import {JSDOM} from "jsdom";
+
+const {window} = new JSDOM();
+const svg = watercolor(pieces, {width, height, document: window.document});
+writeFileSync("face-facet.svg", svg.outerHTML);
+```
+
+`outerHTML` rather than `XMLSerializer` there: jsdom repeats the `xmlns` the element already
+carries, and a duplicate attribute is not well-formed XML, so the file comes out unreadable. In a
+browser either serializer gives the same bytes.
+
+Each wash is its own SVG filter, so expect 11–25 kB for a portrait, depending on how many pieces
+it has. `linework` draws the same face in 2–5 kB.
+
 ## Privacy
 
 The camera frame is drawn, measured and discarded in the browser. No photograph is produced,
