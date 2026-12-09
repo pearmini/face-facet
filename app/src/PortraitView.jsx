@@ -4,6 +4,14 @@ import DownloadMark from "./DownloadMark.jsx";
 import Reveal from "./Reveal.jsx";
 import {cropPortrait} from "./revealAnimation.js";
 
+// `20261209-143207`, in local time, because the file lands in the person's own folder and a
+// UTC name on an evening download reads as tomorrow.
+const pad = (n) => String(n).padStart(2, "0");
+function stampOf(d = new Date()) {
+  const day = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  return `${day}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+
 /**
  * A finished portrait, with the controls every finished portrait has.
  *
@@ -34,6 +42,15 @@ export default function PortraitView({
   // their feature order to different functions, and a colour order derived twice is a colour
   // order that can disagree. Derived once, the file is the picture.
   const domain = useMemo(() => paletteDomain ?? domainOf(pieces ?? []), [paletteDomain, pieces]);
+
+  // Dated, so a second download is its own file rather than "face-facet (1).svg", and a folder
+  // of them sorts into the order they were made. One stem for both formats, taken when the
+  // portrait appears rather than when a button is pressed: the PNG and the SVG of one picture
+  // are then the same name twice, and sit together wherever they land. A Replay is a different
+  // arrangement of the face, so it earns a new one. The deps are cache keys rather than values
+  // the stem reads, which is the one thing the rule cannot tell:
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stem = useMemo(() => `${name}-${stampOf()}`, [name, pieces, replayKey]);
 
   // Each encode is stamped, because `toBlob` callbacks are unordered: press Replay twice and
   // the older picture's callback can land last and win. The stamp also decides which URL to
@@ -68,10 +85,10 @@ export default function PortraitView({
   const onSvg = useCallback(() => {
     const markup = new XMLSerializer().serializeToString(watercolor(pieces, {width, height, domain}));
     const href = URL.createObjectURL(new Blob([markup], {type: "image/svg+xml"}));
-    const a = Object.assign(document.createElement("a"), {href, download: `${name}.svg`});
+    const a = Object.assign(document.createElement("a"), {href, download: `${stem}.svg`});
     a.click();
     URL.revokeObjectURL(href);
-  }, [pieces, width, height, domain, name]);
+  }, [pieces, width, height, domain, stem]);
 
   return (
     <>
@@ -100,7 +117,7 @@ export default function PortraitView({
         <a
           className="btn btn--icon"
           href={download ?? undefined}
-          download={`${name}.png`}
+          download={`${stem}.png`}
           aria-label="Download PNG"
           title="Download PNG"
           aria-disabled={download ? undefined : "true"}
