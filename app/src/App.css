@@ -124,6 +124,14 @@
   cursor: pointer;
 }
 
+/* A glyph and a word, not a sentence. `.btn` is inline-block, which would leave the icon
+   sitting on the text baseline with the descender gap under it. */
+.btn--icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .btn--dark {
   background: var(--ink);
   border-color: var(--ink);

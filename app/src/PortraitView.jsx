@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {domainOf, watercolor} from "../../shared/watercolor.js";
+import DownloadMark from "./DownloadMark.jsx";
 import Reveal from "./Reveal.jsx";
 import {cropPortrait} from "./revealAnimation.js";
 
@@ -93,17 +94,28 @@ export default function PortraitView({
         {/* Always here, waiting rather than arriving. The file is only ready once the last
             piece lands, so rendering it conditionally made the row grow by a button at exactly
             that moment and everything jumped sideways as the picture finished. */}
+        {/* The arrow carries "download" and the word carries the format: four buttons spelling
+            it out twice made a row too long to read at a glance. The name is still said in full
+            where it is not seen — the tooltip and the accessible name. */}
         <a
-          className="btn"
+          className="btn btn--icon"
           href={download ?? undefined}
           download={`${name}.png`}
+          aria-label="Download PNG"
+          title="Download PNG"
           aria-disabled={download ? undefined : "true"}
           tabIndex={download ? undefined : -1}
         >
-          Download PNG
+          <DownloadMark /> PNG
         </a>
-        <button type="button" className="btn" onClick={onSvg}>
-          Download SVG
+        <button
+          type="button"
+          className="btn btn--icon"
+          onClick={onSvg}
+          aria-label="Download SVG"
+          title="Download SVG"
+        >
+          <DownloadMark /> SVG
         </button>
         {children}
       </div>
