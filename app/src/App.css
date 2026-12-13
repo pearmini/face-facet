@@ -293,6 +293,13 @@
   --slot-max-h: 54vh;
 }
 
+/* Both children into the one cell. `.viewport` is a centring grid, so the picture and the
+   spinner were taking a row each: the picture's row was the full height and the spinner was
+   centred in what was left, which put it low and off the middle of the box. */
+.live__box > * {
+  grid-area: 1 / 1;
+}
+
 /* `watercolor` is handed `pad: 0`, so the box IS the picture's frame and a wash that reaches
    the edge is cut there. At the distance somebody stands from this, that reads as a crop. */
 .live__art {
