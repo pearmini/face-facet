@@ -50,7 +50,10 @@ export default function LiveView({videoRef, onKeep, onBack}) {
           {!ready && <Spinner label="Looking at you" />}
         </div>
       </div>
-      <p className="hint live__status">{ready ? (status ?? " ") : "Warming up the models…"}</p>
+      {/* Whatever the loop is saying comes first. Gating this on the first frame hid everything
+          it reports until a face had been found once — so a model that failed to load, or a
+          camera pointed at a wall, sat under "Warming up the models…" forever. */}
+      <p className="hint live__status">{status ?? (ready ? " " : "Warming up the models…")}</p>
       <div className="actions">
         <button type="button" className="btn btn--dark" onClick={keep} disabled={!ready}>
           Keep this one

@@ -59,7 +59,7 @@ function changedOptions(options = {}) {
   return seed === undefined || seed === DEFAULTS.seed ? {} : {seed};
 }
 
-export function toRecord({width, height, inset = 0, options = {}, pieces, outlines}) {
+export function toRecord({width, height, inset = 0, options = {}, pieces, outlines, paletteDomain}) {
   return {
     version: RECORD_VERSION,
     width,
@@ -71,7 +71,11 @@ export function toRecord({width, height, inset = 0, options = {}, pieces, outlin
     // The order colours were handed out in. Without it a card in the gallery takes whichever
     // colours its own list happens to produce, and the same hair comes out differently
     // depending on what loaded first.
-    palette_domain: domainOf(pieces),
+    //
+    // Taken from the caller when there is one to take: a live frame was drawn with an order
+    // grown over many frames, and deriving it again from this one frame's pieces would store a
+    // card that is not the picture that was kept.
+    palette_domain: paletteDomain ?? domainOf(pieces),
     outlines,
   };
 }

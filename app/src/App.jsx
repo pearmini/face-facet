@@ -108,6 +108,10 @@ export default function App() {
           stream.getTracks().forEach((track) => track.stop());
           return;
         }
+        // Two buttons open the camera now, and neither goes dead while the prompt is up. A
+        // second press would otherwise overwrite this ref and orphan the first stream, leaving
+        // the light on with nothing left holding a reference to turn it off.
+        streamRef.current?.getTracks().forEach((track) => track.stop());
         streamRef.current = stream;
         setSession((n) => n + 1);
         setPhase(next);
@@ -136,7 +140,8 @@ export default function App() {
   // The picture that was on screen when the button went down, straight into the result screen:
   // everything after this point — Replay, both downloads, the gallery — is the still path's,
   // unchanged. `outlines` rides along because a gallery row is replayed from it, never from
-  // the pieces.
+  // the pieces, and `paletteDomain` because the live loop grew an order over many frames that
+  // this one frame cannot be asked to reproduce on its own.
   const keepLive = useCallback(
     (frame) => {
       epoch.current += 1;
@@ -146,6 +151,7 @@ export default function App() {
         height: frame.height,
         pieces: frame.pieces,
         outlines: frame.outlines,
+        paletteDomain: frame.paletteDomain,
         options: {},
       });
       setPhase("result");
@@ -334,8 +340,7 @@ export default function App() {
                   Go live
                 </button>
                 <span id="live-hint" className="hinted__tip" role="tooltip">
-                  The same thing, over and over: a frame is drawn, then the next one. Nothing is
-                  uploaded or stored.
+                  The same thing, over and over: a frame is drawn, then the next one. Nothing is uploaded or stored.
                 </span>
               </span>
             </div>
@@ -377,6 +382,7 @@ export default function App() {
               pieces={result.pieces}
               width={result.width}
               height={result.height}
+              paletteDomain={result.paletteDomain}
               onError={(error) => setNotice(error.message)}
               lead={
                 gallery &&

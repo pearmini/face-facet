@@ -36,6 +36,12 @@ function firstFrame(video) {
  */
 export function startLiveFacets(video, host, {onFrame, onStatus} = {}) {
   let stopped = false;
+  // Resolved by `stop()`, and raced against both waits. Without it the loop parks on a frame
+  // that may never come — a hidden tab stops firing `requestAnimationFrame`, and a camera that
+  // never produced a frame never fires `loadeddata` — and the closure, with the video and the
+  // host in it, is held for as long as that lasts.
+  let release;
+  const halted = new Promise((resolve) => (release = resolve));
 
   // Grown, never rebuilt. `watercolor` hands out colours in the order the features reach it, so
   // the frame where a hat stops being detected would renumber everything after it and the whole
@@ -43,7 +49,7 @@ export function startLiveFacets(video, host, {onFrame, onStatus} = {}) {
   const domain = [];
 
   (async () => {
-    await firstFrame(video);
+    await Promise.race([firstFrame(video), halted]);
     while (!stopped) {
       try {
         const {canvas, width, height} = captureFromVideo(video);
@@ -65,18 +71,23 @@ export function startLiveFacets(video, host, {onFrame, onStatus} = {}) {
           onStatus?.(null);
           // `traced` itself is dropped here. It carries `debug.segmentation`, which is megabytes
           // of raw masks, and holding the last frame's would mean holding them for the whole show.
-          onFrame?.({width, height, pieces, outlines: traced.outlines});
+          //
+          // The colour order goes out as a COPY, and it has to: the list here keeps growing, and
+          // a kept frame holding the live one would be recoloured by a feature found after it
+          // was kept.
+          onFrame?.({width, height, pieces, outlines: traced.outlines, paletteDomain: [...domain]});
         }
       } catch (error) {
         // One bad frame must not end the show.
         onStatus?.(error.message);
       }
       // A breath between frames, so a fast machine still yields to the page.
-      await new Promise(requestAnimationFrame);
+      await Promise.race([new Promise(requestAnimationFrame), halted]);
     }
   })();
 
   return () => {
     stopped = true;
+    release();
   };
 }
