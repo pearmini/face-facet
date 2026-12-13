@@ -60,35 +60,6 @@ Two things that look like details and are not:
   to the edge it exits; on a diagonal the piece starts tangent, which reads as waiting rather
   than arriving.
 
-## How live mode works
-
-**Go live** points the camera at you and keeps going: grab a frame, trace it, draw it, start the
-next one the moment that finished. The loop awaits the trace instead of racing it, so it never
-pretends to be video — a frame takes about as long as a frame takes, and what comes out is stop
-motion. The technique is Toph Tucker's, from
-[face faceting live](https://observablehq.com/@tophtucker/face-faceting-live).
-
-This draws **live SVG**, which is what the section above says not to do. The objection there is
-about movement: a filtered element that travels swims through `feTurbulence`, because the noise
-is evaluated in user space. Nothing travels here. Each frame is built at rest and replaces the
-last one whole. The washes do shimmer from frame to frame, since the next frame samples the noise
-wherever the shape has got to by then — that is the texture of the thing, not a fault in it.
-
-Two things that are not obvious:
-
-- **The colour order is grown, never rebuilt.** Colours are handed out in the order features
-  reach the renderer, so the frame where a hat stops being detected would renumber every feature
-  after it and the whole picture would change colour. The loop keeps the order it has seen and
-  adds to it — the same job `paletteDomain` does for a stored portrait.
-- **Keeping a frame is the still path from there on.** The picture that was on screen goes
-  straight into the result screen with its outlines, so Replay, both downloads and the gallery
-  work exactly as they do after a photograph. The frame is a frame the still path could have
-  taken: it comes through `captureFromVideo`, at the same working size, cut the same way.
-
-Stopping cannot cancel a trace already in flight — nothing in the library is abortable. The
-camera is stopped at once, so the light goes out straight away, and the last trace finishes into
-a result nobody reads.
-
 ## Files
 
 |                            |                                                                         |
