@@ -318,7 +318,7 @@ export default function App() {
             <div className="actions">
               <span className="hinted">
                 <button type="button" className="btn btn--dark" aria-describedby="camera-hint" onClick={startCamera}>
-                  Start camera
+                  Take a photo
                 </button>
                 <span id="camera-hint" className="hinted__tip" role="tooltip">
                   Your camera never leaves this browser. The photograph is not uploaded or stored.
