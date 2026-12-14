@@ -346,7 +346,7 @@ none of them is of anybody connected to this project.
 ## Credits
 
 Thanks to Toph Tucker ([@tophtucker](https://github.com/tophtucker)) for inspiring live mode with
-[face faceting live](https://observablehq.com/@tophtucker/face-faceting-live).
+[face faceting live](https://observablehq.com/@tophtucker/face-faceting-live)!
 
 ## License
 
