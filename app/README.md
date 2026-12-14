@@ -69,6 +69,8 @@ Two things that look like details and are not:
 | `src/watercolorSprites.js` | paints each piece once and rasterizes it                                |
 | `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them         |
 | `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together |
+| `src/liveFacets.js`        | the live loop: grab, trace, draw, and only then grab again              |
+| `src/LiveView.jsx`         | the live screen — the camera, the picture beside it, and two buttons    |
 | `src/lib/record.js`        | what a portrait becomes when it is written down                         |
 | `src/lib/facetsApi.js`     | the gallery, keyset-paged, never selecting `outlines` in a list         |
 | `supabase/*.sql`           | the two tables, their policies and their size limits                    |

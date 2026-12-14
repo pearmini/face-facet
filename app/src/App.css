@@ -268,6 +268,51 @@
   transform: scaleX(-1);
 }
 
+/* The live screen: the camera and what it is being drawn as, the same size, side by side. The
+   still path hides the video the moment the shutter goes, because the picture is the point.
+   Here they sit together on purpose — without the camera beside it, nobody watching can tell
+   that the thing on the right is following them. Two squares, because the capture is the centre
+   square and a preview that is not the picture is worse than no preview. */
+.panel--live {
+  width: min(100%, 58rem);
+}
+
+.live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+  width: 100%;
+}
+
+/* After `.viewport`, not instead of it: same specificity, so these numbers win on order alone.
+   Smaller than the single-box screens because two of them have to fit beside each other, and
+   below 42rem the flex row wraps and they stack. */
+.live__box {
+  --slot-max-w: min(44vmin, 380px);
+  --slot-max-h: 54vh;
+}
+
+/* Both children into the one cell. `.viewport` is a centring grid, so the picture and the
+   spinner were taking a row each: the picture's row was the full height and the spinner was
+   centred in what was left, which put it low and off the middle of the box. */
+.live__box > * {
+  grid-area: 1 / 1;
+}
+
+/* `watercolor` is handed `pad: 0`, so the box IS the picture's frame and a wash that reaches
+   the edge is cut there. At the distance somebody stands from this, that reads as a crop. */
+.live__art {
+  width: 100%;
+  height: 100%;
+}
+
+/* Held open whether or not there is anything to say, so the row of buttons under it does not
+   jump every time the face is found again. */
+.live__status {
+  min-height: 1.2em;
+}
+
 /* Nothing but the spinner. The tinted box belongs to the camera, where it is the backing a
    video sits on; with only a spinner in it, it was a dark square sitting on the paper for six
    seconds. The size stays, so the step from framing a face to waiting for it does not move

@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import {facePieces, traceFace, warmUp} from "face-facet";
 import Bar from "./Bar.jsx";
+import LiveView from "./LiveView.jsx";
 import PortraitView from "./PortraitView.jsx";
 import Reveal from "./Reveal.jsx";
 import Spinner from "./Spinner.jsx";
@@ -15,7 +16,7 @@ import {useIdleReset} from "./hooks/useIdleReset.js";
 import {useWakeLock} from "./hooks/useWakeLock.js";
 import "./App.css";
 
-/** @typedef {"idle" | "preview" | "working" | "result"} Phase */
+/** @typedef {"idle" | "preview" | "live" | "working" | "result"} Phase */
 
 export default function App() {
   const [phase, setPhase] = useState(/** @type {Phase} */ ("idle"));
@@ -60,9 +61,11 @@ export default function App() {
   }, [stopStream, clearResult]);
 
   // Not while working: a run takes seconds and interrupting it leaves somebody staring at a
-  // reset they did not ask for, having waited for nothing.
+  // reset they did not ask for, having waited for nothing. Not while live either, and for the
+  // opposite reason: standing still in front of it IS using it, so the timer would walk an
+  // audience home mid-pose.
   useIdleReset(goHome, {enabled: phase === "result" || phase === "preview"});
-  useWakeLock(phase === "preview" || phase === "working");
+  useWakeLock(phase === "preview" || phase === "live" || phase === "working");
 
   useEffect(() => () => stopStream(), [stopStream]);
 
@@ -89,36 +92,72 @@ export default function App() {
     });
   }, []);
 
-  const startCamera = useCallback(async () => {
-    warm();
-    setNotice(null);
-    const mine = epoch.current;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia(VIDEO_CONSTRAINTS);
-      // The permission prompt can outlive the screen that raised it. `stopStream` already ran
-      // on the way out, while this was still null, so storing the stream now would leave the
-      // camera light on with nothing left to turn it off.
-      if (mine !== epoch.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
+  // Two screens want the camera and they want it on identical terms, so the permission flow,
+  // the warm-up and the stale-prompt guard are written once and the phase is the argument.
+  const openCamera = useCallback(
+    async (next) => {
+      warm();
+      setNotice(null);
+      const mine = epoch.current;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia(VIDEO_CONSTRAINTS);
+        // The permission prompt can outlive the screen that raised it. `stopStream` already ran
+        // on the way out, while this was still null, so storing the stream now would leave the
+        // camera light on with nothing left to turn it off.
+        if (mine !== epoch.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        // Two buttons open the camera now, and neither goes dead while the prompt is up. A
+        // second press would otherwise overwrite this ref and orphan the first stream, leaving
+        // the light on with nothing left holding a reference to turn it off.
+        streamRef.current?.getTracks().forEach((track) => track.stop());
+        streamRef.current = stream;
+        setSession((n) => n + 1);
+        setPhase(next);
+      } catch (error) {
+        if (mine !== epoch.current) return;
+        setNotice(describeCameraError(error));
+        setPhase("idle");
       }
-      streamRef.current = stream;
-      setSession((n) => n + 1);
-      setPhase("preview");
-    } catch (error) {
-      if (mine !== epoch.current) return;
-      setNotice(describeCameraError(error));
-      setPhase("idle");
-    }
-  }, [warm]);
+    },
+    [warm],
+  );
+
+  // Wrapped rather than passed as handlers, because an onClick hands its event to the first
+  // argument and the phase would arrive as a PointerEvent.
+  const startCamera = useCallback(() => openCamera("preview"), [openCamera]);
+  const startLive = useCallback(() => openCamera("live"), [openCamera]);
 
   useEffect(() => {
     const video = videoRef.current;
     const stream = streamRef.current;
-    if (phase !== "preview" || !video || !stream) return;
+    if ((phase !== "preview" && phase !== "live") || !video || !stream) return;
     video.srcObject = stream;
     void video.play();
   }, [phase, session]);
+
+  // The picture that was on screen when the button went down, straight into the result screen:
+  // everything after this point — Replay, both downloads, the gallery — is the still path's,
+  // unchanged. `outlines` rides along because a gallery row is replayed from it, never from
+  // the pieces, and `paletteDomain` because the live loop grew an order over many frames that
+  // this one frame cannot be asked to reproduce on its own.
+  const keepLive = useCallback(
+    (frame) => {
+      epoch.current += 1;
+      stopStream();
+      setResult({
+        width: frame.width,
+        height: frame.height,
+        pieces: frame.pieces,
+        outlines: frame.outlines,
+        paletteDomain: frame.paletteDomain,
+        options: {},
+      });
+      setPhase("result");
+    },
+    [stopStream],
+  );
 
   // The generation is sampled by the CALLER, before it starts decoding, and handed in. Sampling
   // it here meant `goHome` during a decode bumped the epoch and `run` then read the new value,
@@ -279,7 +318,7 @@ export default function App() {
             <div className="actions">
               <span className="hinted">
                 <button type="button" className="btn btn--dark" aria-describedby="camera-hint" onClick={startCamera}>
-                  Start camera
+                  Take a photo
                 </button>
                 <span id="camera-hint" className="hinted__tip" role="tooltip">
                   Your camera never leaves this browser. The photograph is not uploaded or stored.
@@ -294,6 +333,14 @@ export default function App() {
                     which is a word that means sending a file somewhere, and here it does not. */}
                 <span id="upload-hint" className="hinted__tip" role="tooltip">
                   Nothing is uploaded. The photo is read in this browser and never leaves it.
+                </span>
+              </span>
+              <span className="hinted">
+                <button type="button" className="btn" aria-describedby="live-hint" onClick={startLive}>
+                  Go live
+                </button>
+                <span id="live-hint" className="hinted__tip" role="tooltip">
+                  The same thing, over and over: a frame is drawn, then the next one. Nothing is uploaded or stored.
                 </span>
               </span>
             </div>
@@ -316,6 +363,8 @@ export default function App() {
           </div>
         )}
 
+        {phase === "live" && <LiveView videoRef={videoRef} onKeep={keepLive} onBack={goHome} />}
+
         {phase === "working" && (
           <div className="panel">
             {/* One spinner, and nothing else. There is no honest progress to show: the
@@ -333,6 +382,7 @@ export default function App() {
               pieces={result.pieces}
               width={result.width}
               height={result.height}
+              paletteDomain={result.paletteDomain}
               onError={(error) => setNotice(error.message)}
               lead={
                 gallery &&

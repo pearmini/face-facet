@@ -343,6 +343,11 @@ photograph, not anybody's capture. The test fixtures in
 [`test/images/`](./test/images/SOURCES.md) are stock photographs too, each credited there, and
 none of them is of anybody connected to this project.
 
+## Credits
+
+Thanks to Toph Tucker ([@tophtucker](https://github.com/tophtucker)) for inspiring live mode with
+[face faceting live](https://observablehq.com/@tophtucker/face-faceting-live)!
+
 ## License
 
 MIT © 2026 Bairui Su
