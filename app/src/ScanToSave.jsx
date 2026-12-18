@@ -21,6 +21,13 @@ export default function ScanToSave({blobRef, name}) {
   // Guards the async work the way App's epoch guards a capture: close the dialog mid-upload and
   // the response must not reopen it or paint into it.
   const run = useRef(0);
+  // One press, one upload. Each press used to send another copy of the portrait, and every copy
+  // is another unlisted public link alive for a day that nothing on screen ever points at —
+  // more of the picture leaving the browser than the README promises for one press. Keyed by
+  // `name`, which carries the timestamp, so a replayed portrait is a different picture and
+  // uploads again as it should.
+  const done = useRef({name: null, qr: null});
+  const busy = useRef(false);
 
   useEffect(() => {
     const node = dialogRef.current;
@@ -37,6 +44,17 @@ export default function ScanToSave({blobRef, name}) {
   }, []);
 
   const scan = useCallback(async () => {
+    // A second press while the first is still in the air would upload the same picture twice.
+    if (busy.current) return;
+
+    // Already sent, and the code is still the right one for what is on screen.
+    if (done.current.name === name && done.current.qr) {
+      setError(null);
+      setQr(done.current.qr);
+      setOpen(true);
+      return;
+    }
+
     const blob = blobRef.current;
     const mine = ++run.current;
     setQr(null);
@@ -47,6 +65,8 @@ export default function ScanToSave({blobRef, name}) {
       setError("The picture is not finished yet. Give it a moment and try again.");
       return;
     }
+
+    busy.current = true;
 
     try {
       // Loaded here rather than imported at the top: a QR encoder is dead weight in the chunk
@@ -60,6 +80,7 @@ export default function ScanToSave({blobRef, name}) {
         // room needs the contrast more than the dialog needs the two to match.
         color: {dark: "#141414", light: "#ffffff"},
       });
+      done.current = {name, qr: code};
       if (mine !== run.current) return;
       setQr(code);
     } catch (e) {
@@ -67,6 +88,8 @@ export default function ScanToSave({blobRef, name}) {
       // Into the dialog, not a closed one: somebody standing at a kiosk needs to be told to try
       // again, and a dialog that vanished would read as the button not working.
       setError(e.message);
+    } finally {
+      busy.current = false;
     }
   }, [blobRef, name]);
 

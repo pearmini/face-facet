@@ -113,19 +113,28 @@ export async function deleteFacet(id) {
 }
 
 /**
- * Every portrait made at one show, in one call.
+ * The portraits made at one show, newest first.
  *
  * Paged internally rather than on scroll, unlike the community grid: a show is a finite evening
- * and the section is a record of it, so it is drawn whole rather than a screen at a time. The
- * loop is there because PostgREST caps a response however large a limit is asked for.
+ * and the section is a record of it, so it arrives in one piece. Bounded all the same — every
+ * card carries its `pieces`, so an unlimited section would have the kiosk and every visitor's
+ * phone pull the whole evening's geometry before the gallery paints.
+ *
+ * The loop exits on an empty page rather than on `done`, which is `data.length < limit` and so
+ * reads a server-side row cap below `pageSize` as the end of the list: the section would come
+ * out silently short, and short in a way that looks like missing portraits rather than a bug.
  */
-export async function listShowFacets(tag, {pageSize = 100} = {}) {
+export async function listShowFacets(tag, {pageSize = 100, limit = 300} = {}) {
   const cards = [];
   let before = null;
-  for (;;) {
-    const page = await listFacets({before, limit: pageSize, tag});
+  while (cards.length < limit) {
+    const page = await listFacets({before, limit: Math.min(pageSize, limit - cards.length), tag});
+    if (!page.cards.length || !page.cursor) {
+      cards.push(...page.cards);
+      break;
+    }
     cards.push(...page.cards);
-    if (page.done) return cards;
     before = page.cursor;
   }
+  return cards;
 }

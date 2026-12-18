@@ -121,7 +121,11 @@ export default function GalleryPage() {
     // whole point is to answer "did it go in?" immediately.
     node.scrollIntoView({block: "center", behavior: "instant"});
     scrolled.current = true;
-  }, [settled, ringed]);
+    // `showCards` as well as `settled`: the two sections are two requests, and a portrait made
+    // at the kiosk is in the second one. "Added — see it" links straight to it, so without this
+    // the effect last ran before that card existed and the page simply stayed at the top —
+    // while the ring still drew, which looks like a scroll that failed.
+  }, [settled, showCards, ringed]);
 
   const remove = async (card) => {
     if (!window.confirm("Remove this portrait from the gallery?")) return;

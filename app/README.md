@@ -115,7 +115,10 @@ portraits made at a show in a third — see Show mode above.
 The Gallery link is always in the corner. Add to gallery and Looks off? are the only parts that
 need Supabase, and they are hidden rather than shown-and-broken when it is not configured. To turn them on:
 
-1. Run `supabase/facets.sql` and `supabase/reports.sql` in the Supabase SQL editor.
+1. Run `supabase/facets.sql` and `supabase/reports.sql` in the Supabase SQL editor. Re-run
+   `facets.sql` whenever it changes and **before deploying the change**: every list query names
+   its columns, so a frontend asking for a column the table does not have fails the whole
+   gallery, not only the feature that added it. The file is written to be re-runnable.
 2. Put the URL and anon key in `.env.local`, and in the Vercel project.
 
 No storage bucket: there are no files, only rows.

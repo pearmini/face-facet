@@ -83,6 +83,17 @@ export default function PortraitView({
     [],
   );
 
+  // A replay is a different arrangement of the same face, and `stem` already knows that — it
+  // takes a new timestamp. The file did not: the PNG link kept pointing at the old picture
+  // under the new name, and in show mode the QR would have published that mismatch. Both are
+  // dropped here and arrive again when the new reveal settles.
+  const replay = useCallback(() => {
+    latest.current += 1;
+    blobRef.current = null;
+    setDownload(null);
+    setReplayKey((k) => k + 1);
+  }, []);
+
   const onSettled = useCallback(({canvas, layout, dpr}) => {
     const mine = ++latest.current;
     const portrait = cropPortrait(canvas, layout, dpr);
@@ -172,7 +183,7 @@ export default function PortraitView({
             and before the way out. It used to sit second, between the gallery and the
             downloads, which split a group it is not part of: pressing it leaves you with
             exactly what you had. */}
-        <button type="button" className="btn" onClick={() => setReplayKey((k) => k + 1)}>
+        <button type="button" className="btn" onClick={replay}>
           Replay
         </button>
         {children}
