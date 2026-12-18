@@ -416,14 +416,17 @@ export default function App() {
                      ringing itself rather than leaving either to the browser — the card does
                      not exist when the fragment is navigated to, and the comments there say
                      what that breaks. */
-                  <Link className="btn btn--dark" to={to(`/gallery#facet-${saved}`)}>
+                  <Link className={`btn${show ? "" : " btn--dark"}`} to={to(`/gallery#facet-${saved}`)}>
                     Added — see it
                   </Link>
                 ) : (
                   <span className="hinted">
+                    {/* Plain at a show, where "Scan to save" is the dark one: the visitor's own
+                        picture outranks the wall, and two black buttons in a row of four is a
+                        row with no first thing in it. */}
                     <button
                       type="button"
-                      className="btn btn--dark"
+                      className={`btn${show ? "" : " btn--dark"}`}
                       disabled={busy}
                       aria-describedby="gallery-hint"
                       onClick={share}
@@ -437,8 +440,11 @@ export default function App() {
                 ))
               }
             >
+              {/* Named for what it does, not which way it points. It clears the portrait and
+                  returns to the invitation, which is "make another" — and at a show that is
+                  also how the person in front hands the screen to the person behind them. */}
               <button type="button" className="btn" onClick={goHome}>
-                Back
+                Make another
               </button>
             </PortraitView>
 

@@ -72,7 +72,7 @@ export default function ScanToSave({blobRef, name}) {
 
   return (
     <>
-      <button type="button" className="btn btn--icon" onClick={scan}>
+      <button type="button" className="btn btn--dark" onClick={scan}>
         Scan to save
       </button>
 

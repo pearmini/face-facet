@@ -128,16 +128,17 @@ export default function PortraitView({
         />
       </div>
       <div className="actions actions--portrait">
-        {lead}
-        <button type="button" className="btn" onClick={() => setReplayKey((k) => k + 1)}>
-          Replay
-        </button>
         {/* Two downloads on your own machine; one QR code on somebody else's. A file saved from
             a kiosk lands on the host's laptop, which is the one computer in the room that does
-            not want it. */}
-        {show ? (
-          <ScanToSave blobRef={blobRef} name={stem} />
-        ) : (
+            not want it.
+
+            First in the row at a show, and the only dark button there. Somebody standing in
+            front of this with a queue behind them came for their own picture, so the heaviest
+            thing on screen should be the one that hands it to them — the gallery is what the
+            room gets, and it waits its turn beside it. */}
+        {show && <ScanToSave blobRef={blobRef} name={stem} />}
+        {lead}
+        {!show && (
           <>
             {/* Always here, waiting rather than arriving. The file is only ready once the last
                 piece lands, so rendering it conditionally made the row grow by a button at
@@ -167,6 +168,13 @@ export default function PortraitView({
             </button>
           </>
         )}
+        {/* After the three that produce something — a card in the gallery, a file, a file —
+            and before the way out. It used to sit second, between the gallery and the
+            downloads, which split a group it is not part of: pressing it leaves you with
+            exactly what you had. */}
+        <button type="button" className="btn" onClick={() => setReplayKey((k) => k + 1)}>
+          Replay
+        </button>
         {children}
       </div>
     </>
