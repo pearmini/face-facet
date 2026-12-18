@@ -18,6 +18,22 @@ import {useShowMode} from "./hooks/useShowMode.js";
 import {useWakeLock} from "./hooks/useWakeLock.js";
 import "./App.css";
 
+// What a button looks like while it is writing to the server. Written once because there are
+// two of them — "Add to gallery" and the report's "Send" — and a wait that is spelled twice is
+// a wait where only one of them gets fixed.
+//
+// The arc goes OVER the label rather than next to it: beside it, the button grows by the width
+// of a spinner at the moment somebody is most likely to press again, and the row of buttons
+// under the portrait shifts out from under their finger.
+function Waiting({busy, label, children}) {
+  return (
+    <>
+      <span className={`btn__label${busy ? " btn__label--waiting" : ""}`}>{children}</span>
+      {busy && <Spinner className="spinner--inline" label={label} />}
+    </>
+  );
+}
+
 /** @typedef {"idle" | "preview" | "live" | "working" | "result"} Phase */
 
 export default function App() {
@@ -27,7 +43,11 @@ export default function App() {
   const [saved, setSaved] = useState(null);
   const [reporting, setReporting] = useState(false);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  // WHICH write is in flight, not merely that one is. While this was a boolean the two
+  // buttons shared it, so sending a report set the gallery button behind the open dialog
+  // waiting too — invisible when it was only a grey, and an arc turning behind a modal for no
+  // reason now that the state is drawn.
+  const [busy, setBusy] = useState(null);
 
   const reportRef = useRef(null);
   const videoRef = useRef(null);
@@ -256,7 +276,7 @@ export default function App() {
   // The canvas is the window, so what it holds is a small picture in a great deal of paper.
   const share = useCallback(async () => {
     if (!result) return;
-    setBusy(true);
+    setBusy("share");
     try {
       const record = toRecord(result);
       const bad = validateRecord(record);
@@ -269,13 +289,13 @@ export default function App() {
     } catch (error) {
       setNotice(`Could not add it: ${error.message}`);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }, [result, show]);
 
   const report = useCallback(async () => {
     if (!result) return;
-    setBusy(true);
+    setBusy("report");
     try {
       await addReport(toRecord(result), note);
       setReporting(false);
@@ -283,7 +303,7 @@ export default function App() {
     } catch (error) {
       setNotice(`Could not send it: ${error.message}`);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }, [result, note]);
 
@@ -426,12 +446,14 @@ export default function App() {
                         row with no first thing in it. */}
                     <button
                       type="button"
-                      className={`btn${show ? "" : " btn--dark"}`}
-                      disabled={busy}
+                      className={`btn${show ? "" : " btn--dark"}${busy === "share" ? " btn--busy" : ""}`}
+                      disabled={busy === "share"}
                       aria-describedby="gallery-hint"
                       onClick={share}
                     >
-                      Add to gallery
+                      <Waiting busy={busy === "share"} label="Adding it to the gallery">
+                        Add to gallery
+                      </Waiting>
                     </button>
                     <span id="gallery-hint" className="hinted__tip" role="tooltip">
                       Only the shapes are stored, never your photograph. You can remove it at any time.
@@ -482,8 +504,15 @@ export default function App() {
                     onChange={(event) => setNote(event.target.value)}
                   />
                   <div className="actions">
-                    <button type="button" className="btn btn--dark" disabled={busy} onClick={report}>
-                      Send
+                    <button
+                      type="button"
+                      className={`btn btn--dark${busy === "report" ? " btn--busy" : ""}`}
+                      disabled={busy === "report"}
+                      onClick={report}
+                    >
+                      <Waiting busy={busy === "report"} label="Sending it">
+                        Send
+                      </Waiting>
                     </button>
                     <button type="button" className="btn" onClick={() => setReporting(false)}>
                       Never mind

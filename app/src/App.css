@@ -172,6 +172,8 @@
    hidden file input — and only two of them get a pointer on their own. The cursor belongs to
    the thing looking like a button, not to the tag it happens to be. */
 .btn {
+  /* The anchor for the in-button arc, which sits over the label rather than beside it. */
+  position: relative;
   padding: 0.45rem 1rem;
   font-size: 0.9rem;
   border: 1px solid var(--line);
@@ -202,6 +204,23 @@
   opacity: 0.5;
   cursor: default;
   pointer-events: none;
+}
+
+/* A button mid-write is NOT a button you cannot use, and the two had been saying the same
+   thing: `busy` set `disabled`, and grey at half strength reads as unavailable, so somebody
+   watching a 90 KB write go up on show-floor wi-fi saw a dead button and pressed it again.
+   It still takes no presses — that part was right — but it holds its full strength and turns
+   the arc, so the state says "working" instead of "no". */
+.btn--busy[disabled] {
+  opacity: 1;
+}
+
+/* Hidden, not removed: the label holds the button's width, so the row does not twitch when
+   the arc replaces it and land somebody's second press on whatever slid underneath. And
+   `visibility: hidden` takes it out of the accessibility tree too, which leaves the spinner's
+   own label as the button's name for exactly as long as the write runs. */
+.btn__label--waiting {
+  visibility: hidden;
 }
 
 /* The finished picture wants room before the controls under it, more than the working screens
@@ -439,6 +458,25 @@
   /* Room for the paint to wander past the circle, or the filter clips it square. */
   overflow: visible;
   animation: spin 1.1s linear infinite;
+}
+
+/* Centred over the hidden label of a button that is writing. AFTER `.spinner`, not with the
+   other button rules: both are single class selectors, so the one lower in the file wins, and
+   from up there the 56px above would have beaten this. Sized in `em` so it follows the
+   button's own type rather than being a second number to keep in step with it. */
+.spinner--inline {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1.4em;
+  height: 1.4em;
+}
+
+/* The arc is painted in the blue the hair is painted in, which is a colour for the paper. On
+   the one dark button it sat near-black on near-black, so there it takes the colour the
+   label had. A presentation attribute on the circle, so CSS wins without touching Spinner. */
+.btn--dark .spinner--inline circle {
+  stroke: var(--paper);
 }
 
 @keyframes spin {

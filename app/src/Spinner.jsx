@@ -23,9 +23,16 @@ const INK = "#4269d0";
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const REACH = reachOf({type: "circle", radius: RADIUS}, WASH.wobble);
 
-export default function Spinner({label = "Working on your portrait"}) {
+// `className` rather than a size prop: everything about this is already in viewBox units, so a
+// smaller one is a smaller box in CSS and nothing here changes. The in-button arc uses it.
+export default function Spinner({label = "Working on your portrait", className = ""}) {
   return (
-    <svg className="spinner" viewBox={`0 0 ${SIZE} ${SIZE}`} role="status" aria-label={label}>
+    <svg
+      className={`spinner${className ? ` ${className}` : ""}`}
+      viewBox={`0 0 ${SIZE} ${SIZE}`}
+      role="status"
+      aria-label={label}
+    >
       <defs>
         <filter
           id="spinner-paper"
