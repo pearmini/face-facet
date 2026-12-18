@@ -4,6 +4,7 @@ import {facePieces} from "face-facet";
 import Bar from "./Bar.jsx";
 import {useShowMode} from "./hooks/useShowMode.js";
 import PortraitView from "./PortraitView.jsx";
+import Spinner from "./Spinner.jsx";
 import examples from "./examples.json";
 import {getFacet} from "./lib/galleryApi.js";
 import "./App.css";
@@ -61,7 +62,14 @@ export default function FacetPage() {
       <main className="stage">
         <div className="panel">
           {error && <p className="notice">{error}</p>}
-          {!facet && !error && <p className="hint">Loading…</p>}
+          {/* The arc, not the word. The gallery already waits this way (`.sheet__waiting`), and
+              a page that says "Loading…" in type while every other wait in the app is painted
+              reads like a different app for the two seconds it takes. */}
+          {!facet && !error && (
+            <div className="sheet__waiting">
+              <Spinner label="Loading the portrait" />
+            </div>
+          )}
           {facet && (
             <PortraitView
               pieces={facet.pieces}

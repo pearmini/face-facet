@@ -46,12 +46,19 @@ export default function GalleryPage() {
   // evening, and this section is a record of one. Kept apart from `cards` so the two sections
   // can swap places without either of them reloading.
   const [showCards, setShowCards] = useState([]);
+  // The guard stays a ref: it is read and set in the same tick the observer fires, and state
+  // set at the top of `more` would not be visible to the call the next intersection makes.
   const loading = useRef(false);
+  // And this is the same fact again, in a form the page can draw. Only for pages AFTER the
+  // first — the first one has the section's own spinner, and two arcs for one request is two
+  // requests as far as anyone reading the page is concerned.
+  const [paging, setPaging] = useState(false);
   const sentinel = useRef(null);
 
   const more = useCallback(async () => {
     if (loading.current || done) return;
     loading.current = true;
+    if (cursor) setPaging(true);
     try {
       // Everything that belongs to no show. The show's portraits have a section of their own
       // on this same page, and without this they would be in both of them.
@@ -64,6 +71,7 @@ export default function GalleryPage() {
       setDone(true);
     } finally {
       loading.current = false;
+      setPaging(false);
       setSettled(true);
     }
   }, [cursor, done]);
@@ -169,6 +177,14 @@ export default function GalleryPage() {
         </ul>
       )}
       <div ref={sentinel} className="sentinel" />
+      {/* Scrolling to the bottom fetched the next screenful in silence: the grid simply grew
+          when it arrived, and on a slow connection the bottom of the page looked like the end
+          of the gallery. */}
+      {paging && (
+        <div className="sheet__waiting sheet__waiting--more">
+          <Spinner label="Loading more portraits" />
+        </div>
+      )}
     </section>
   );
 
