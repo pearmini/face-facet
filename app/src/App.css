@@ -731,6 +731,14 @@
   min-height: 50vh;
 }
 
+/* The same box at the foot of the grid, where it is a footer rather than an empty section
+   holding a screen open. Half a screen of air under the last row would read as the end of the
+   gallery, which is the thing it is there to say is not true yet. */
+.sheet__waiting--more {
+  min-height: 0;
+  padding: 1.75rem 0 0.5rem;
+}
+
 .sentinel {
   height: 1px;
 }
