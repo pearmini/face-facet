@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import Spinner from "./Spinner.jsx";
-import {LINK_LIFETIME, uploadPng} from "./lib/imageUpload.js";
+import {uploadPng} from "./lib/imageUpload.js";
 
 /**
  * How somebody takes the picture home from a machine that is not theirs.
@@ -15,7 +15,6 @@ import {LINK_LIFETIME, uploadPng} from "./lib/imageUpload.js";
 export default function ScanToSave({blobRef, name}) {
   const dialogRef = useRef(null);
   const [open, setOpen] = useState(false);
-  const [url, setUrl] = useState(null);
   const [error, setError] = useState(null);
   const [qr, setQr] = useState(null);
 
@@ -33,7 +32,6 @@ export default function ScanToSave({blobRef, name}) {
   const close = useCallback(() => {
     run.current += 1;
     setOpen(false);
-    setUrl(null);
     setQr(null);
     setError(null);
   }, []);
@@ -41,7 +39,6 @@ export default function ScanToSave({blobRef, name}) {
   const scan = useCallback(async () => {
     const blob = blobRef.current;
     const mine = ++run.current;
-    setUrl(null);
     setQr(null);
     setError(null);
     setOpen(true);
@@ -64,7 +61,6 @@ export default function ScanToSave({blobRef, name}) {
         color: {dark: "#141414", light: "#ffffff"},
       });
       if (mine !== run.current) return;
-      setUrl(href);
       setQr(code);
     } catch (e) {
       if (mine !== run.current) return;
@@ -82,28 +78,19 @@ export default function ScanToSave({blobRef, name}) {
 
       <dialog
         ref={dialogRef}
-        className="dialog"
+        className="dialog dialog--scan"
         onClose={close}
         onClick={(event) => event.target === dialogRef.current && close()}
       >
         <div className="dialog__body">
-          <h2 className="dialog__title">Scan to save your portrait</h2>
+          {/* The whole instruction, as the heading. Under it sat a sentence that said the same
+              thing again in smaller type; a dialog with one picture in it does not need a title
+              and a caption. */}
+          <h2 className="dialog__title dialog__title--plain">Scan to open your portrait, press and hold it to save.</h2>
 
           {!qr && !error && <Spinner label="Putting your portrait somewhere you can reach it" />}
 
-          {qr && (
-            <>
-              <img className="scan__code" src={qr} alt="QR code linking to your portrait" />
-              <p className="hint">
-                Point your phone at the code to open the picture, then press and hold it to save. The link works for{" "}
-                {LINK_LIFETIME}, then the image is deleted.
-              </p>
-              {/* For the phone whose camera will not read a screen. */}
-              <a className="linkish" href={url} target="_blank" rel="noopener noreferrer">
-                Open the image
-              </a>
-            </>
-          )}
+          {qr && <img className="scan__code" src={qr} alt="QR code linking to your portrait" />}
 
           {error && <p className="hint">{error}</p>}
 

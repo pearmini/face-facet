@@ -41,5 +41,3 @@ export async function uploadPng(blob, name) {
   if (!url.startsWith("http")) throw new Error("The image host sent something unexpected.");
   return url;
 }
-
-export const LINK_LIFETIME = "24 hours";
