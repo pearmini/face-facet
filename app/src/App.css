@@ -274,7 +274,10 @@
    that the thing on the right is following them. Two squares, because the capture is the centre
    square and a preview that is not the picture is worse than no preview. */
 .panel--live {
-  width: min(100%, 58rem);
+  /* Two 520px boxes and the 1rem between them. Narrower than this and they share what there
+     is; wider buys nothing, because each box is capped at the size of the camera box on the
+     still path. */
+  width: min(100%, 66rem);
 }
 
 .live {
@@ -286,11 +289,23 @@
 }
 
 /* After `.viewport`, not instead of it: same specificity, so these numbers win on order alone.
-   Smaller than the single-box screens because two of them have to fit beside each other, and
-   below 42rem the flex row wraps and they stack. */
+   They used to be capped at 380px, which made the camera smaller here than on the still path —
+   so stepping from one screen to the other shrank your own face, and across the room the thing
+   being drawn was the harder of the two to read. The cap is now `.viewport`'s, and the box only
+   gives that up when the row is too narrow to hold two of them: `100%` is the flex row, so the
+   pair divides what there is instead of wrapping into a column that would not fit on screen. */
 .live__box {
-  --slot-max-w: min(44vmin, 380px);
-  --slot-max-h: 54vh;
+  --slot-max-w: min(calc((100% - 1rem) / 2), 520px);
+  --slot-max-h: 70vh;
+}
+
+/* A phone, where half a row is too little to see a face in. Here they do stack, so the height
+   budget has to cover two of them plus the status line and the buttons. */
+@media (max-width: 36rem) {
+  .live__box {
+    --slot-max-w: min(84vmin, 520px);
+    --slot-max-h: 34vh;
+  }
 }
 
 /* Both children into the one cell. `.viewport` is a centring grid, so the picture and the

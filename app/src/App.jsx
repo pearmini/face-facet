@@ -318,7 +318,7 @@ export default function App() {
             <div className="actions">
               <span className="hinted">
                 <button type="button" className="btn btn--dark" aria-describedby="camera-hint" onClick={startCamera}>
-                  Take a photo
+                  Start
                 </button>
                 <span id="camera-hint" className="hinted__tip" role="tooltip">
                   Your camera never leaves this browser. The photograph is not uploaded or stored.
@@ -352,6 +352,10 @@ export default function App() {
             <div className="slot viewport">
               <video ref={videoRef} className="viewport__video" playsInline muted autoPlay />
             </div>
+            {/* The box is a centre crop of a wider camera, so what the lens sees and what gets
+                taken are not the same rectangle. Nothing on screen said so, and a face arranged
+                against the edge of the video came out cut. */}
+            <p className="hint">Put your face in the square.</p>
             <div className="actions">
               <button type="button" className="btn btn--dark" onClick={shoot}>
                 Take it
