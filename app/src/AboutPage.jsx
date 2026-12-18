@@ -272,9 +272,14 @@ export default function AboutPage() {
     <div className="app app--scroll">
       <Bar
         right={
-          <Link className="bar__link" to="/gallery">
-            Gallery
-          </Link>
+          <>
+            <Link className="bar__link" to="/gallery">
+              Gallery
+            </Link>
+            <Link className="bar__link bar__link--go" to="/">
+              Make your own
+            </Link>
+          </>
         }
       />
       <main className="sheet">

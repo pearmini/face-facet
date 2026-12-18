@@ -121,8 +121,11 @@ export default function GalleryPage() {
             <Link className="bar__link" to="/about">
               About
             </Link>
-            <Link className="bar__link" to="/">
-              Back
+            {/* Not "Back": most people arrive here from a link somebody sent them, so there is
+                no back, and the wordmark already goes home for those there is. What this corner
+                is for is the moment after scrolling past everybody else's. */}
+            <Link className="bar__link bar__link--go" to="/">
+              Make your own
             </Link>
           </>
         }

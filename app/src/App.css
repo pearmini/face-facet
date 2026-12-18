@@ -64,6 +64,65 @@
   background: rgba(20, 20, 20, 0.06);
 }
 
+/* The one thing in the bar that is not somewhere to go. On the gallery and the about page it is
+   the only action on screen, and as another outlined pill it sat between two of them and read
+   as a third place to visit. Filled, at the bar's own small size, so it is a thumbprint in the
+   corner rather than a banner — and the same black as "Make your own" on a portrait page, which
+   is the same offer in the same voice. */
+.bar__link--go {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.bar__link--go:hover {
+  background: #2c2c2c;
+}
+
+/* A phone, where the bar is now a wordmark and three things. "Make your own" is four syllables
+   of pill, and with everything at its full size the row was over-constrained: the wordmark broke
+   across two lines and the pill broke under it. Nothing is dropped — the corner is the only
+   invitation these two pages have — the parts just get smaller, and nothing wraps. */
+@media (max-width: 30rem) {
+  .bar {
+    gap: 0.5rem;
+  }
+
+  .bar__link {
+    font-size: 0.85rem;
+    padding: 0.3rem 0.7rem;
+  }
+}
+
+/* The smallest phones still sold, around 320px. The wordmark comes down with the pills here;
+   above this it does not, because at full size it is the only thing on the page that names what
+   this is. */
+@media (max-width: 23rem) {
+  .bar {
+    gap: 0.4rem;
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+
+  .bar__end {
+    gap: 0.35rem;
+  }
+
+  .wordmark {
+    font-size: 0.9rem;
+  }
+
+  .bar__link {
+    font-size: 0.76rem;
+    padding: 0.28rem 0.5rem;
+  }
+}
+
+.bar .wordmark,
+.bar__link {
+  white-space: nowrap;
+}
+
 .stage {
   flex: 1;
   min-height: 0;
