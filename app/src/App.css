@@ -724,7 +724,10 @@
    picture, nothing else, so the eye can run along the titles alone. */
 .steps {
   list-style: none;
-  margin: 1.75rem 0 0;
+  /* Scaled rather than fixed. 1.75rem is right on a phone, where the bar is a third of the room
+     above the fold; on a wide screen the same number left the first row sitting under the bar
+     as if it were part of it. */
+  margin: clamp(1.75rem, 4vw, 3.5rem) 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -734,13 +737,18 @@
   gap: 3.25rem 2.25rem;
 }
 
-/* No border and no box. Six outlined cards on a page whose pictures are themselves mostly
-   outlines made the page read as a grid of frames; the gap between them does that job on its
-   own, and what is left is the pictures. */
+/* A card, title and all. The outline costs the picture a little width, and on the four steps
+   that are themselves line drawings it does put an outline around an outline — but it makes six
+   plain units of a page that is six things in sequence, and it keeps each title inside the thing
+   it names. The alternative, a border around the picture alone, leaves the title floating above
+   it and collides with step IV, whose shoulder line runs along the bottom of its own picture. */
 .step {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem;
 }
 
 /* The one link among the titles. It has to look like one, which is the whole reason it moved
