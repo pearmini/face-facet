@@ -10,9 +10,11 @@ import demo from "./demo.json";
 import {VIDEO_CONSTRAINTS, captureFromFile, captureFromVideo, describeCameraError} from "./capture.js";
 import {toRecord, validateRecord} from "./lib/record.js";
 import {addFacet} from "./lib/galleryApi.js";
+import {SHOW_TAG} from "./lib/show.js";
 import {NOTE_LIMIT, addReport} from "./lib/reportsApi.js";
 import {isGalleryConfigured} from "./lib/supabase.js";
 import {useIdleReset} from "./hooks/useIdleReset.js";
+import {useShowMode} from "./hooks/useShowMode.js";
 import {useWakeLock} from "./hooks/useWakeLock.js";
 import "./App.css";
 
@@ -38,6 +40,7 @@ export default function App() {
   const [session, setSession] = useState(0);
 
   const gallery = isGalleryConfigured();
+  const {show, to} = useShowMode();
 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -258,14 +261,17 @@ export default function App() {
       const record = toRecord(result);
       const bad = validateRecord(record);
       if (bad) throw new Error(bad);
-      const id = await addFacet(record);
+      // Tagged where it was made. The gallery keeps the show's portraits in a section of their
+      // own, so an evening in a room stays legible as one afterwards instead of dissolving into
+      // the stream of everything.
+      const id = await addFacet(record, {showTag: show ? SHOW_TAG : null});
       setSaved(id);
     } catch (error) {
       setNotice(`Could not add it: ${error.message}`);
     } finally {
       setBusy(false);
     }
-  }, [result]);
+  }, [result, show]);
 
   const report = useCallback(async () => {
     if (!result) return;
@@ -287,10 +293,10 @@ export default function App() {
         onHome={goHome}
         right={
           <>
-            <Link className="bar__link" to="/gallery">
+            <Link className="bar__link" to={to("/gallery")}>
               Gallery
             </Link>
-            <Link className="bar__link" to="/about">
+            <Link className="bar__link" to={to("/about")}>
               About
             </Link>
           </>
@@ -324,17 +330,27 @@ export default function App() {
                   Your camera never leaves this browser. The photograph is not uploaded or stored.
                 </span>
               </span>
-              <span className="hinted">
-                <label className="btn" aria-describedby="upload-hint">
-                  Upload a portrait
-                  <input type="file" accept="image/*" hidden onChange={(event) => takeFile(event.target.files?.[0])} />
-                </label>
-                {/* This one earns its place more than the others: the button says "Upload",
-                    which is a word that means sending a file somewhere, and here it does not. */}
-                <span id="upload-hint" className="hinted__tip" role="tooltip">
-                  Nothing is uploaded. The photo is read in this browser and never leaves it.
+              {/* Not at a show. It opens the host laptop's file picker in front of a queue of
+                  strangers, which shows them a folder that is none of their business and offers
+                  them nothing they could have brought with them. */}
+              {!show && (
+                <span className="hinted">
+                  <label className="btn" aria-describedby="upload-hint">
+                    Upload a portrait
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(event) => takeFile(event.target.files?.[0])}
+                    />
+                  </label>
+                  {/* This one earns its place more than the others: the button says "Upload",
+                      which is a word that means sending a file somewhere, and here it does not. */}
+                  <span id="upload-hint" className="hinted__tip" role="tooltip">
+                    Nothing is uploaded. The photo is read in this browser and never leaves it.
+                  </span>
                 </span>
-              </span>
+              )}
               <span className="hinted">
                 <button type="button" className="btn" aria-describedby="live-hint" onClick={startLive}>
                   Go live
@@ -400,7 +416,7 @@ export default function App() {
                      ringing itself rather than leaving either to the browser — the card does
                      not exist when the fragment is navigated to, and the comments there say
                      what that breaks. */
-                  <Link className="btn btn--dark" to={`/gallery#facet-${saved}`}>
+                  <Link className="btn btn--dark" to={to(`/gallery#facet-${saved}`)}>
                     Added — see it
                   </Link>
                 ) : (
@@ -426,7 +442,9 @@ export default function App() {
               </button>
             </PortraitView>
 
-            {gallery && (
+            {/* Hidden at a show: it is a line to the author, not to the audience, and it opens
+                a text box a room full of strangers can type anything into. */}
+            {gallery && !show && (
               <button type="button" className="linkish" onClick={() => setReporting(true)}>
                 Looks off?
               </button>
@@ -437,35 +455,37 @@ export default function App() {
                 picture and the four controls already there, and the screen went tight enough
                 that the last row fell off the bottom. A dialog leaves the page where it was,
                 and the native element brings a backdrop, focus trapping and Escape with it. */}
-            <dialog
-              ref={reportRef}
-              className="dialog"
-              onClose={() => setReporting(false)}
-              onClick={(event) => event.target === reportRef.current && setReporting(false)}
-            >
-              <div className="dialog__body">
-                <h2 className="dialog__title">Looks off?</h2>
-                <p className="hint">
-                  Sends the shape data — the outlines, not your photo — so this can be reproduced and fixed. Nothing
-                  identifies you or this device.
-                </p>
-                <textarea
-                  className="report__note"
-                  maxLength={NOTE_LIMIT}
-                  placeholder="What looks wrong? (optional)"
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-                <div className="actions">
-                  <button type="button" className="btn btn--dark" disabled={busy} onClick={report}>
-                    Send
-                  </button>
-                  <button type="button" className="btn" onClick={() => setReporting(false)}>
-                    Never mind
-                  </button>
+            {!show && (
+              <dialog
+                ref={reportRef}
+                className="dialog"
+                onClose={() => setReporting(false)}
+                onClick={(event) => event.target === reportRef.current && setReporting(false)}
+              >
+                <div className="dialog__body">
+                  <h2 className="dialog__title">Looks off?</h2>
+                  <p className="hint">
+                    Sends the shape data — the outlines, not your photo — so this can be reproduced and fixed. Nothing
+                    identifies you or this device.
+                  </p>
+                  <textarea
+                    className="report__note"
+                    maxLength={NOTE_LIMIT}
+                    placeholder="What looks wrong? (optional)"
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                  <div className="actions">
+                    <button type="button" className="btn btn--dark" disabled={busy} onClick={report}>
+                      Send
+                    </button>
+                    <button type="button" className="btn" onClick={() => setReporting(false)}>
+                      Never mind
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </dialog>
+              </dialog>
+            )}
           </div>
         )}
 

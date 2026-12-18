@@ -71,6 +71,9 @@ Two things that look like details and are not:
 | `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together |
 | `src/liveFacets.js`        | the live loop: grab, trace, draw, and only then grab again              |
 | `src/LiveView.jsx`         | the live screen — the camera, the picture beside it, and two buttons    |
+| `src/hooks/useShowMode.js` | reads `?show=true`, and keeps it on every in-app link                   |
+| `src/ScanToSave.jsx`       | the QR a phone takes the picture away with, in show mode                |
+| `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                 |
 | `src/lib/record.js`        | what a portrait becomes when it is written down                         |
 | `src/lib/facetsApi.js`     | the gallery, keyset-paged, never selecting `outlines` in a list         |
 | `supabase/*.sql`           | the two tables, their policies and their size limits                    |
@@ -78,11 +81,36 @@ Two things that look like details and are not:
 The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
 the washes here and the washes there cannot drift apart.
 
+## Show mode
+
+`?show=true` reads the same app as a kiosk. It is for a machine standing unattended in a room —
+the NYU ITP Winter Show, to begin with — and it changes four things:
+
+- **Upload a portrait is gone.** It opens the host laptop's file picker in front of a queue.
+- **The GitHub link becomes a fullscreen button**, which disappears once the page is full screen.
+  Nothing else in the corner leads away from the piece.
+- **Download PNG and Download SVG become Scan to save.** A file saved here lands on the host's
+  disk, which is the one computer in the room that does not want it. Pressing Scan uploads the
+  rendered PNG to [litterbox](https://litterbox.catbox.moe/) for 24 hours and draws the address
+  as a QR code. Nothing is uploaded unless that button is pressed — see the Privacy section of
+  the root README, which this changes.
+- **Looks off? is gone.** It is a line to the author, not to the audience.
+
+The flag rides on every in-app link, so one tap on Gallery cannot walk the kiosk back onto the
+ordinary site. That is `to()` in `src/hooks/useShowMode.js`; a `<Link>` that does not go through
+it is a way out of show mode.
+
+A portrait added from the kiosk is written with `show_tag = 'itp-winter-2026'` (`src/lib/show.js`,
+one constant for the tag and its heading). The gallery gives those a section of their own, which
+sits above the community in show mode and below it everywhere else — and the community section
+asks only for untagged rows, so nothing appears twice.
+
 ## The gallery page
 
 It always works. The ten fixtures ship with the app as `examples.json` — 16KB of geometry, baked
 by `npm run examples` — so the page has faces in it before anyone has added one, and with no
-backend at all. Portraits people add appear in a second section below them.
+backend at all. Portraits people add appear in a second section below them, and
+portraits made at a show in a third — see Show mode above.
 
 The Gallery link is always in the corner. Add to gallery and Looks off? are the only parts that
 need Supabase, and they are hidden rather than shown-and-broken when it is not configured. To turn them on:

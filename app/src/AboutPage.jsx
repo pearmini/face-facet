@@ -1,6 +1,7 @@
 import {createElement} from "react";
 import {Link} from "react-router-dom";
 import Bar from "./Bar.jsx";
+import {useShowMode} from "./hooks/useShowMode.js";
 import Watercolor from "./Watercolor.jsx";
 import steps from "./steps.json";
 import photo from "./assets/pair.jpg";
@@ -268,15 +269,16 @@ const STEPS = [
 ];
 
 export default function AboutPage() {
+  const {to} = useShowMode();
   return (
     <div className="app app--scroll">
       <Bar
         right={
           <>
-            <Link className="bar__link" to="/gallery">
+            <Link className="bar__link" to={to("/gallery")}>
               Gallery
             </Link>
-            <Link className="bar__link bar__link--go" to="/">
+            <Link className="bar__link bar__link--go" to={to("/")}>
               Make your own
             </Link>
           </>

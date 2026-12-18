@@ -8,7 +8,7 @@ import {getSupabase} from "./supabase.js";
 // it got away with because a portrait there was one small path. Here the replay input is 90KB a
 // portrait, so asking for it by habit would pull tens of megabytes to draw a grid. Naming
 // the columns is what keeps that honest; `select("*")` would undo the whole storage design.
-const CARD = "id, width, height, pieces, palette_domain, browser_id, created_at";
+const CARD = "id, width, height, pieces, palette_domain, browser_id, created_at, show_tag";
 
 function toCard(row) {
   return {
@@ -19,6 +19,7 @@ function toCard(row) {
     paletteDomain: row.palette_domain,
     mine: row.browser_id === getBrowserId(),
     createdAt: row.created_at,
+    showTag: row.show_tag ?? null,
   };
 }
 
@@ -30,7 +31,7 @@ function toCard(row) {
  * duplicates and gaps while you scroll. `id` breaks ties, since two people can save in the same
  * millisecond and a cursor that is not unique can skip a row.
  */
-export async function listFacets({before = null, limit = 24} = {}) {
+export async function listFacets({before = null, limit = 24, tag = null, untagged = false} = {}) {
   const supabase = getSupabase();
   if (!supabase) return {cards: [], cursor: null, done: true};
 
@@ -40,6 +41,11 @@ export async function listFacets({before = null, limit = 24} = {}) {
     .order("created_at", {ascending: false})
     .order("id", {ascending: false})
     .limit(limit);
+  // One of the two, never both: a section is either a show's portraits or everything that
+  // belongs to no show. The gallery shows both sections on every visit, so without the second
+  // filter a portrait made at the show would appear twice on the same page.
+  if (tag) query = query.eq("show_tag", tag);
+  if (untagged) query = query.is("show_tag", null);
   if (before) {
     query = query.or(`created_at.lt.${before.createdAt},and(created_at.eq.${before.createdAt},id.lt.${before.id})`);
   }
@@ -77,13 +83,21 @@ export async function getFacet(id) {
  * orphaned when half of it fails — and a picture that goes stale the moment the renderer
  * changes, while the geometry never does.
  */
-export async function addFacet(record) {
+export async function addFacet(record, {showTag = null} = {}) {
   const supabase = getSupabase();
   if (!supabase) throw new Error("the gallery is not configured");
 
+  // An argument rather than a field of the record: `toRecord` is shared with the reports table,
+  // which has no such column, so a portrait's show has no business in the shape both of them
+  // are built from.
   const {data, error} = await supabase
     .from("facets")
-    .insert({...recordColumns(record), palette_domain: record.palette_domain, browser_id: getBrowserId()})
+    .insert({
+      ...recordColumns(record),
+      palette_domain: record.palette_domain,
+      browser_id: getBrowserId(),
+      show_tag: showTag,
+    })
     .select("id, created_at")
     .single();
   if (error) throw error;
@@ -96,4 +110,22 @@ export async function deleteFacet(id) {
   if (!supabase) return;
   const {error} = await supabase.from("facets").delete().eq("id", id);
   if (error) throw error;
+}
+
+/**
+ * Every portrait made at one show, in one call.
+ *
+ * Paged internally rather than on scroll, unlike the community grid: a show is a finite evening
+ * and the section is a record of it, so it is drawn whole rather than a screen at a time. The
+ * loop is there because PostgREST caps a response however large a limit is asked for.
+ */
+export async function listShowFacets(tag, {pageSize = 100} = {}) {
+  const cards = [];
+  let before = null;
+  for (;;) {
+    const page = await listFacets({before, limit: pageSize, tag});
+    cards.push(...page.cards);
+    if (page.done) return cards;
+    before = page.cursor;
+  }
 }

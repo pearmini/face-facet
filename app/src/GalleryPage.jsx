@@ -3,8 +3,10 @@ import {Link} from "react-router-dom";
 import Bar from "./Bar.jsx";
 import Watercolor from "./Watercolor.jsx";
 import examples from "./examples.json";
-import {deleteFacet, listFacets} from "./lib/galleryApi.js";
+import {deleteFacet, listFacets, listShowFacets} from "./lib/galleryApi.js";
+import {SHOW_TAG, SHOW_TITLE} from "./lib/show.js";
 import {isGalleryConfigured} from "./lib/supabase.js";
+import {useShowMode} from "./hooks/useShowMode.js";
 import Spinner from "./Spinner.jsx";
 
 import "./App.css";
@@ -30,6 +32,7 @@ function Cell({card, id, to, onRemove, ringed}) {
 }
 
 export default function GalleryPage() {
+  const {show, to} = useShowMode();
   const [cards, setCards] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [done, setDone] = useState(!isGalleryConfigured());
@@ -39,6 +42,10 @@ export default function GalleryPage() {
   // sideways when it did. In two sections the examples are above the fold and never move, so
   // they paint immediately and the section below fills in under them.
   const [settled, setSettled] = useState(!isGalleryConfigured());
+  // The show's own portraits, fetched whole rather than a screen at a time: a show is a finite
+  // evening, and this section is a record of one. Kept apart from `cards` so the two sections
+  // can swap places without either of them reloading.
+  const [showCards, setShowCards] = useState([]);
   const loading = useRef(false);
   const sentinel = useRef(null);
 
@@ -46,7 +53,9 @@ export default function GalleryPage() {
     if (loading.current || done) return;
     loading.current = true;
     try {
-      const page = await listFacets({before: cursor});
+      // Everything that belongs to no show. The show's portraits have a section of their own
+      // on this same page, and without this they would be in both of them.
+      const page = await listFacets({before: cursor, untagged: true});
       setCards((previous) => [...previous, ...page.cards]);
       setCursor(page.cursor);
       setDone(page.done);
@@ -62,6 +71,17 @@ export default function GalleryPage() {
   useEffect(() => {
     void more();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!isGalleryConfigured()) return undefined;
+    let cancelled = false;
+    listShowFacets(SHOW_TAG)
+      .then((found) => !cancelled && setShowCards(found))
+      .catch((e) => !cancelled && setError(e.message));
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // A page at a time as the bottom comes into view, rather than every row at once.
@@ -107,24 +127,79 @@ export default function GalleryPage() {
     if (!window.confirm("Remove this portrait from the gallery?")) return;
     try {
       await deleteFacet(card.id);
+      // Both lists: a card lives in exactly one of them, and which one is not worth asking.
       setCards((c) => c.filter((x) => x.id !== card.id));
+      setShowCards((c) => c.filter((x) => x.id !== card.id));
     } catch (e) {
       window.alert(`Could not remove it: ${e.message}`);
     }
   };
+
+  // Named rather than written where they are used, because show mode puts them in the other
+  // order and a page that repeats both bodies is a page where only one of them gets fixed.
+  const community = isGalleryConfigured() && (
+    <section className="section" key="community">
+      <h2 className="section__title">From the community</h2>
+      {!settled && (
+        <div className="sheet__waiting">
+          <Spinner label="Loading the gallery" />
+        </div>
+      )}
+      {/* Said only when the request came back and came back empty. A failed one leaves
+          `cards` empty too, and announcing that nobody has added a portrait because the
+          request fell over tells somebody their own portrait is not there. The notice at
+          the top of the page is what speaks in that case. */}
+      {settled && !error && cards.length === 0 && <p className="hint">Nobody has added one yet.</p>}
+      {cards.length > 0 && (
+        <ul className="grid">
+          {cards.map((card) => (
+            <Cell
+              key={card.id}
+              id={card.id}
+              card={card}
+              to={to(`/facet/${card.id}`)}
+              ringed={ringed === `facet-${card.id}`}
+              onRemove={card.mine ? () => remove(card) : undefined}
+            />
+          ))}
+        </ul>
+      )}
+      <div ref={sentinel} className="sentinel" />
+    </section>
+  );
+
+  // Only once there is something in it. An empty heading on the gallery for months before the
+  // doors open reads as a section that failed to load, not as one waiting.
+  const showcase = showCards.length > 0 && (
+    <section className="section" key="show">
+      <h2 className="section__title">{SHOW_TITLE}</h2>
+      <ul className="grid">
+        {showCards.map((card) => (
+          <Cell
+            key={card.id}
+            id={card.id}
+            card={card}
+            to={to(`/facet/${card.id}`)}
+            ringed={ringed === `facet-${card.id}`}
+            onRemove={card.mine ? () => remove(card) : undefined}
+          />
+        ))}
+      </ul>
+    </section>
+  );
 
   return (
     <div className="app app--scroll">
       <Bar
         right={
           <>
-            <Link className="bar__link" to="/about">
+            <Link className="bar__link" to={to("/about")}>
               About
             </Link>
             {/* Not "Back": most people arrive here from a link somebody sent them, so there is
                 no back, and the wordmark already goes home for those there is. What this corner
                 is for is the moment after scrolling past everybody else's. */}
-            <Link className="bar__link bar__link--go" to="/">
+            <Link className="bar__link bar__link--go" to={to("/")}>
               Make your own
             </Link>
           </>
@@ -144,45 +219,27 @@ export default function GalleryPage() {
                 key={example.name}
                 id={example.name}
                 card={example}
-                to={`/facet/${example.name}`}
+                to={to(`/facet/${example.name}`)}
                 ringed={ringed === `facet-${example.name}`}
               />
             ))}
           </ul>
         </section>
 
-        {/* What people added themselves. Its own section rather than the same grid, because
-            the two are not the same claim: one is a set of faces chosen to show what this
-            does, the other is whoever has been here. */}
-        {isGalleryConfigured() && (
-          <section className="section">
-            <h2 className="section__title">From the community</h2>
-            {!settled && (
-              <div className="sheet__waiting">
-                <Spinner label="Loading the gallery" />
-              </div>
-            )}
-            {/* Said only when the request came back and came back empty. A failed one leaves
-                `cards` empty too, and announcing that nobody has added a portrait because the
-                request fell over tells somebody their own portrait is not there. The notice at
-                the top of the page is what speaks in that case. */}
-            {settled && !error && cards.length === 0 && <p className="hint">Nobody has added one yet.</p>}
-            {cards.length > 0 && (
-              <ul className="grid">
-                {cards.map((card) => (
-                  <Cell
-                    key={card.id}
-                    id={card.id}
-                    card={card}
-                    to={`/facet/${card.id}`}
-                    ringed={ringed === `facet-${card.id}`}
-                    onRemove={card.mine ? () => remove(card) : undefined}
-                  />
-                ))}
-              </ul>
-            )}
-            <div ref={sentinel} className="sentinel" />
-          </section>
+        {/* In show mode the room comes first: somebody standing at the kiosk is looking for
+            the portrait they just made, and the face beside it belongs to the person ahead of
+            them in the queue. Everywhere else the community is what the page is for, and the
+            show is a record of one evening, which belongs at the end. */}
+        {show ? (
+          <>
+            {showcase}
+            {community}
+          </>
+        ) : (
+          <>
+            {community}
+            {showcase}
+          </>
         )}
       </main>
     </div>

@@ -18,7 +18,16 @@ export function useIdleReset(onReset, {enabled = true, after = 90_000} = {}) {
     let timer = 0;
     const restart = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => callback.current(), after);
+      timer = setTimeout(fire, after);
+    };
+    // Never out from under a dialog. Somebody holding a phone up to the QR code in show mode is
+    // perfectly still and touching nothing, which is exactly what this hook reads as having
+    // walked away — and the reset would take the portrait they are trying to save with it. The
+    // same is true of anybody reading the "Looks off?" form before typing in it. A modal is
+    // somebody in the middle of something, so the clock starts again instead.
+    const fire = () => {
+      if (document.querySelector("dialog[open]")) return restart();
+      callback.current();
     };
     const events = ["pointerdown", "keydown", "touchstart", "wheel"];
     for (const event of events) window.addEventListener(event, restart, {passive: true});

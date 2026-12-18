@@ -2,6 +2,7 @@ import {useEffect, useState} from "react";
 import {Link, useParams} from "react-router-dom";
 import {facePieces} from "face-facet";
 import Bar from "./Bar.jsx";
+import {useShowMode} from "./hooks/useShowMode.js";
 import PortraitView from "./PortraitView.jsx";
 import examples from "./examples.json";
 import {getFacet} from "./lib/galleryApi.js";
@@ -15,6 +16,7 @@ import "./App.css";
 // not a recording of it, and it is still the case that no photograph was ever involved.
 export default function FacetPage() {
   const {id} = useParams();
+  const {to} = useShowMode();
   const [facet, setFacet] = useState(null);
   const [error, setError] = useState(null);
 
@@ -51,7 +53,7 @@ export default function FacetPage() {
     <div className="app">
       <Bar
         right={
-          <Link className="bar__link" to="/gallery">
+          <Link className="bar__link" to={to("/gallery")}>
             Gallery
           </Link>
         }
@@ -69,7 +71,7 @@ export default function FacetPage() {
               name={facet.name ? `face-facet-${facet.name}` : "face-facet"}
               onError={(e) => setError(e.message)}
             >
-              <Link className="btn btn--dark" to="/">
+              <Link className="btn btn--dark" to={to("/")}>
                 Make your own
               </Link>
             </PortraitView>

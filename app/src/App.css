@@ -500,6 +500,18 @@
   font-weight: 650;
 }
 
+/* The QR code in show mode. A white quiet zone round it rather than the paper colour the code
+   is drawn in, because a phone reading a screen at an angle needs the contrast more than the
+   page needs the two to match. */
+.scan__code {
+  display: block;
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  border-radius: 10px;
+}
+
 .notice__close {
   flex: none;
   border: 0;
@@ -540,6 +552,11 @@
   border: 1px solid var(--line);
   color: var(--ink);
   transition: background-color 0.15s ease;
+  /* An anchor on the ordinary site, a button in show mode. The three lines below are the whole
+     difference between the two as the browser draws them. */
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
 }
 
 .bar__icon:hover {

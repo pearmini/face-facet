@@ -2,6 +2,8 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {domainOf, watercolor} from "../../shared/watercolor.js";
 import DownloadMark from "./DownloadMark.jsx";
 import Reveal from "./Reveal.jsx";
+import ScanToSave from "./ScanToSave.jsx";
+import {useShowMode} from "./hooks/useShowMode.js";
 import {cropPortrait} from "./revealAnimation.js";
 
 // `20261209-143207`, in local time, because the file lands in the person's own folder and a
@@ -37,6 +39,7 @@ export default function PortraitView({
 }) {
   const [replayKey, setReplayKey] = useState(0);
   const [download, setDownload] = useState(null);
+  const {show} = useShowMode();
 
   // Settled here rather than left to each renderer's own fallback: the canvas and the SVG hand
   // their feature order to different functions, and a colour order derived twice is a colour
@@ -64,6 +67,9 @@ export default function PortraitView({
   // A ref as well as state, because the unmount cleanup has to free whatever URL is current
   // without reading it back out of a setter.
   const url = useRef(null);
+  // The blob as well as its URL. Show mode has to hand the bytes to an upload, and reading them
+  // back out of the object URL would be a fetch and a second copy of a picture already in hand.
+  const blobRef = useRef(null);
   // The SVG's own, freed on the next press rather than straight after `click()`: Safari can
   // cancel a download whose URL is revoked in the same task that started it.
   const svgUrl = useRef(null);
@@ -83,6 +89,7 @@ export default function PortraitView({
     portrait.toBlob((blob) => {
       if (!blob || mine !== latest.current) return;
       if (url.current) URL.revokeObjectURL(url.current);
+      blobRef.current = blob;
       url.current = URL.createObjectURL(blob);
       setDownload(url.current);
     }, "image/png");
@@ -125,32 +132,41 @@ export default function PortraitView({
         <button type="button" className="btn" onClick={() => setReplayKey((k) => k + 1)}>
           Replay
         </button>
-        {/* Always here, waiting rather than arriving. The file is only ready once the last
-            piece lands, so rendering it conditionally made the row grow by a button at exactly
-            that moment and everything jumped sideways as the picture finished. */}
-        {/* The arrow carries "download" and the word carries the format: four buttons spelling
-            it out twice made a row too long to read at a glance. The name is still said in full
-            where it is not seen — the tooltip and the accessible name. */}
-        <a
-          className="btn btn--icon"
-          href={download ?? undefined}
-          download={`${stem}.png`}
-          aria-label="Download PNG"
-          title="Download PNG"
-          aria-disabled={download ? undefined : "true"}
-          tabIndex={download ? undefined : -1}
-        >
-          <DownloadMark /> PNG
-        </a>
-        <button
-          type="button"
-          className="btn btn--icon"
-          onClick={onSvg}
-          aria-label="Download SVG"
-          title="Download SVG"
-        >
-          <DownloadMark /> SVG
-        </button>
+        {/* Two downloads on your own machine; one QR code on somebody else's. A file saved from
+            a kiosk lands on the host's laptop, which is the one computer in the room that does
+            not want it. */}
+        {show ? (
+          <ScanToSave blobRef={blobRef} name={stem} />
+        ) : (
+          <>
+            {/* Always here, waiting rather than arriving. The file is only ready once the last
+                piece lands, so rendering it conditionally made the row grow by a button at
+                exactly that moment and everything jumped sideways as the picture finished. */}
+            {/* The arrow carries "download" and the word carries the format: four buttons
+                spelling it out twice made a row too long to read at a glance. The name is still
+                said in full where it is not seen — the tooltip and the accessible name. */}
+            <a
+              className="btn btn--icon"
+              href={download ?? undefined}
+              download={`${stem}.png`}
+              aria-label="Download PNG"
+              title="Download PNG"
+              aria-disabled={download ? undefined : "true"}
+              tabIndex={download ? undefined : -1}
+            >
+              <DownloadMark /> PNG
+            </a>
+            <button
+              type="button"
+              className="btn btn--icon"
+              onClick={onSvg}
+              aria-label="Download SVG"
+              title="Download SVG"
+            >
+              <DownloadMark /> SVG
+            </button>
+          </>
+        )}
         {children}
       </div>
     </>
