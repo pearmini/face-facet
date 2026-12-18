@@ -345,8 +345,11 @@ none of them is of anybody connected to this project.
 
 ## Credits
 
-Thanks to Toph Tucker ([@tophtucker](https://github.com/tophtucker)) for inspiring live mode with
-[face faceting live](https://observablehq.com/@tophtucker/face-faceting-live)!
+- Thanks to 细软 美学研究 on RedNote for the idea itself:
+  [「审美积累」轻松上手块面人像插画](https://www.xiaohongshu.com/explore/6adb65bd000000002c021e1b?xsec_token=ABTUd-i4wd3aAJc1W9stq13UoifAQ3R5Qg4teyz3j74NY=&xsec_source=pc_user)
+  cuts a face into flat geometric blocks by hand. This does the same by program, in a few styles.
+- Thanks to Toph Tucker ([@tophtucker](https://github.com/tophtucker)) for inspiring live mode
+  with [face faceting live](https://observablehq.com/@tophtucker/face-faceting-live)!
 
 ## License
 
