@@ -498,6 +498,36 @@
   margin: 0;
   font-size: 1.05rem;
   font-weight: 650;
+  /* A title that is a whole instruction breaks badly on its own — "save." was sitting alone on
+     the second line. This evens the two out; browsers that do not know it just wrap as before. */
+  text-wrap: balance;
+}
+
+/* Three things, far apart. The report dialog is a paragraph, a text box and its buttons, which
+   belong close together as one form; this one is a line, a picture and a way out, and each is
+   meant to be read on its own before the next. */
+.dialog--scan .dialog__body {
+  gap: 1.75rem;
+  padding: 1.75rem;
+}
+
+/* When the title is a sentence rather than a name. "Looks off?" is a heading and reads as one in
+   bold; a line telling you what to do with your phone is not a label, and in bold it shouts at
+   somebody who is already holding the phone. */
+.dialog__title--plain {
+  font-weight: 450;
+}
+
+/* The QR code in show mode. A white quiet zone round it rather than the paper colour the code
+   is drawn in, because a phone reading a screen at an angle needs the contrast more than the
+   page needs the two to match. */
+.scan__code {
+  display: block;
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  border-radius: 10px;
 }
 
 .notice__close {
@@ -540,6 +570,11 @@
   border: 1px solid var(--line);
   color: var(--ink);
   transition: background-color 0.15s ease;
+  /* An anchor on the ordinary site, a button in show mode. The three lines below are the whole
+     difference between the two as the browser draws them. */
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
 }
 
 .bar__icon:hover {

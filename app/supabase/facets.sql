@@ -42,6 +42,29 @@ create table if not exists public.facets (
   constraint options_size check (pg_column_size(options) < 4096)
 );
 
+-- Which show a portrait was made at, if it was made at one. Null for everything made on the
+-- open web, which is almost everything.
+--
+-- A tag rather than a boolean. `at_show = true` would put every future show in one bucket with
+-- this one, and separating them afterwards means guessing from timestamps. The kiosk writes one
+-- constant, SHOW_TAG in app/src/lib/show.js, and next year's is a different constant with no
+-- migration behind it.
+--
+-- Added separately so this file stays runnable against a table that already exists: the
+-- `create table` above is skipped once the gallery is live, and a column named only there would
+-- never arrive.
+alter table public.facets add column if not exists show_tag text;
+alter table public.facets drop constraint if exists show_tag_shape;
+alter table public.facets add constraint show_tag_shape
+  check (show_tag is null or show_tag ~ '^[a-z0-9-]{1,40}$');
+
+-- The show's own section reads this, and the community section reads around it. Partial, since
+-- the column is null for nearly every row and an index over those nulls would be most of the
+-- table for nothing.
+create index if not exists facets_show_idx
+  on public.facets (show_tag, created_at desc, id desc)
+  where show_tag is not null;
+
 -- Matches the keyset paging in facetsApi.js, including the tiebreak: two portraits can land in
 -- the same millisecond, and a cursor that is not unique skips rows.
 create index if not exists facets_created_idx on public.facets (created_at desc, id desc);

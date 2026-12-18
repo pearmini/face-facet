@@ -16,20 +16,44 @@ export function useIdleReset(onReset, {enabled = true, after = 90_000} = {}) {
   useEffect(() => {
     if (!enabled) return undefined;
     let timer = 0;
+    let deferred = false;
     const restart = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => callback.current(), after);
+      timer = setTimeout(fire, after);
+    };
+    // Any real sign of a person starts the clock over AND forgives the deferral below, so the
+    // grace is per visit rather than something a single press buys forever.
+    const touched = () => {
+      deferred = false;
+      restart();
+    };
+    // Not out from under a dialog on the first try. Somebody holding a phone up to the QR code
+    // in show mode is perfectly still and touching nothing, which is exactly what this hook
+    // reads as having walked away — and the reset would take the portrait they are trying to
+    // save with it. The same is true of anybody reading the "Looks off?" form before typing.
+    //
+    // Once, though, and once only. Deferring every time means an open dialog pins the kiosk
+    // forever: the visitor scans, pockets their phone and leaves, and the next stranger finds
+    // the last one's portrait on screen beside a live link to their image. That is the exact
+    // failure this hook exists to prevent, so the second window reclaims the screen.
+    const fire = () => {
+      if (!deferred && document.querySelector("dialog[open]")) {
+        deferred = true;
+        return restart();
+      }
+      deferred = false;
+      callback.current();
     };
     const events = ["pointerdown", "keydown", "touchstart", "wheel"];
-    for (const event of events) window.addEventListener(event, restart, {passive: true});
+    for (const event of events) window.addEventListener(event, touched, {passive: true});
     // Coming back to the tab counts as attention; being away does not count as idling, or a
     // phone in a pocket would reset the moment it woke.
-    const onVisible = () => document.visibilityState === "visible" && restart();
+    const onVisible = () => document.visibilityState === "visible" && touched();
     document.addEventListener("visibilitychange", onVisible);
     restart();
     return () => {
       clearTimeout(timer);
-      for (const event of events) window.removeEventListener(event, restart);
+      for (const event of events) window.removeEventListener(event, touched);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [enabled, after]);

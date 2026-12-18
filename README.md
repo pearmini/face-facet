@@ -343,6 +343,16 @@ photograph, not anybody's capture. The test fixtures in
 [`test/images/`](./test/images/SOURCES.md) are stock photographs too, each credited there, and
 none of them is of anybody connected to this project.
 
+One exception, and it is opt-in twice over. The app has a show mode, `?show=true`, meant for a
+machine standing unattended in a room full of people. There the two download buttons are replaced
+by **Scan to save**, because a file saved from a kiosk lands on the host's laptop rather than in
+the hands of the person who made it. Pressing that button — and only pressing it — uploads the
+**rendered portrait**, the drawing, to [litterbox](https://litterbox.catbox.moe/), which holds it
+for 24 hours and then deletes it. No photograph is involved at any point, and the camera frame is
+discarded exactly as it is everywhere else. But the drawing does leave the browser, and the link
+it comes back as is unlisted rather than private: anybody holding it can open the image until it
+expires. The dialog says so before you scan.
+
 ## Credits
 
 - Thanks to 细软 美学研究 on RedNote for the idea itself:
