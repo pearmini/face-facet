@@ -76,7 +76,7 @@ Two things that look like details and are not:
 | `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                 |
 | `src/lib/record.js`        | what a portrait becomes when it is written down                         |
 | `src/lib/facetsApi.js`     | the gallery, keyset-paged, never selecting `outlines` in a list         |
-| `supabase/*.sql`           | the two tables, their policies and their size limits                    |
+| `supabase/*.sql`           | the two tables and the bucket, their policies and their size limits     |
 
 The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
 the washes here and the washes there cannot drift apart.
@@ -101,6 +101,23 @@ the NYU ITP Winter Show, to begin with — and it changes five things:
   rendered PNG to [litterbox](https://litterbox.catbox.moe/) for 24 hours and draws the address
   as a QR code. Nothing is uploaded unless that button is pressed — see the Privacy section of
   the root README, which this changes.
+- **Three hosts, in order** (`src/lib/imageUpload.js`): litterbox, then
+  [catbox](https://catbox.moe/) — the same operator's permanent half — then a public `portraits`
+  bucket in this project's own Supabase. Least-cost-first, not most-reliable-first: litterbox is
+  asked first because its files die in a day, and our own storage last because it spends our free
+  tier rather than because it is worse. Each host gets 20 seconds.
+
+  Litterbox spent 19 December 2026 returning 500 to every file over about 64 KB while its own
+  site was up, and 403 after a few retries from one address — at a show, that is the kiosk
+  blocking itself while a visitor presses Scan again. Almost nothing else free is usable from a
+  browser: 0x0.st has uploads disabled, x0.at is down, uguu.se and bashupload.com no longer
+  resolve, tmpfiles.org serves an advertising page instead of the image, and the pomf family
+  (pomf.lain.la, qu.ax) upload fine but send no `access-control-allow-origin`, so the page cannot
+  read the address back out.
+
+  The bucket needs `supabase/storage.sql` run once — it is public, PNG only, capped at 5 MB, and
+  anonymous visitors may insert and nothing else.
+
 - **Looks off? is gone.** It is a line to the author, not to the audience.
 
 The flag rides on every in-app link, so one tap on Gallery cannot walk the kiosk back onto the
@@ -122,7 +139,8 @@ portraits made at a show in a third — see Show mode above.
 The Gallery link is always in the corner. Add to gallery and Looks off? are the only parts that
 need Supabase, and they are hidden rather than shown-and-broken when it is not configured. To turn them on:
 
-1. Run `supabase/facets.sql` and `supabase/reports.sql` in the Supabase SQL editor. Re-run
+1. Run `supabase/facets.sql`, `supabase/reports.sql` and `supabase/storage.sql` in the Supabase
+   SQL editor. Re-run
    `facets.sql` whenever it changes and **before deploying the change**: every list query names
    its columns, so a frontend asking for a column the table does not have fails the whole
    gallery, not only the feature that added it. The file is written to be re-runnable.

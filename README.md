@@ -351,7 +351,15 @@ the hands of the person who made it. Pressing that button — and only pressing 
 for 24 hours and then deletes it. No photograph is involved at any point, and the camera frame is
 discarded exactly as it is everywhere else. But the drawing does leave the browser, and the link
 it comes back as is unlisted rather than private: anybody holding it can open the image until it
-expires. The dialog says so before you scan.
+expires.
+
+Litterbox goes down — on 19 December 2026 it answered 500 to every portrait-sized file for hours
+— so when it will not take the picture the app falls back to [catbox](https://catbox.moe/), the
+same operator's permanent host, and then to a public bucket in this project's own Supabase. The
+same drawing and the same unlisted link each time, but **neither fallback expires**: a picture
+that lands on one of those stays until it is deleted. That is the trade, and it is the right way
+round, because the alternative is a visitor who scanned a code and got nothing. The bucket is
+emptied after a show — one line, at the bottom of `app/supabase/storage.sql`.
 
 ## Credits
 
