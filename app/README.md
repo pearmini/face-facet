@@ -84,8 +84,15 @@ the washes here and the washes there cannot drift apart.
 ## Show mode
 
 `?show=true` reads the same app as a kiosk. It is for a machine standing unattended in a room —
-the NYU ITP Winter Show, to begin with — and it changes four things:
+the NYU ITP Winter Show, to begin with — and it changes five things:
 
+- **The front page is Start · Photo, in that order.** Live comes first and takes the dark style,
+  because it asks nothing of a stranger — stand there and the drawing follows you — while the
+  still path wants a face framed in a square and a deliberate shutter press, which is more to
+  absorb with a queue behind you. The labels swap with the order: live is **Start**, the one word
+  nobody has to think about, and the camera becomes **Photo**, short enough to take in sideways
+  and naming the single way it differs. On the ordinary site the two keep their own names,
+  **Start** and **Go live**.
 - **Upload a portrait is gone.** It opens the host laptop's file picker in front of a queue.
 - **The GitHub link becomes a fullscreen button**, which disappears once the page is full screen.
   Nothing else in the corner leads away from the piece.
