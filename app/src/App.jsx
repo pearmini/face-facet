@@ -307,6 +307,66 @@ export default function App() {
     }
   }, [result, note]);
 
+  // Named rather than written where they are used, because a show puts them in the other order
+  // and a row that repeats both bodies is a row where only one of them gets fixed. Same pattern
+  // as the gallery's two sections.
+  const still = (
+    <span className="hinted" key="still">
+      {/* "Start" on the ordinary site, where it is the first thing and the dark one.
+          At a show it is the second thing, and the second thing has to say which of
+          the two it is — so "Photo", which is short enough to take in sideways and
+          names the one way it differs. */}
+      <button
+        type="button"
+        className={`btn${show ? "" : " btn--dark"}`}
+        aria-describedby="camera-hint"
+        onClick={startCamera}
+      >
+        {show ? "Photo" : "Start"}
+      </button>
+      <span id="camera-hint" className="hinted__tip" role="tooltip">
+        Your camera never leaves this browser. The photograph is not uploaded or stored.
+      </span>
+    </span>
+  );
+  const upload = (
+    /* Not at a show. It opens the host laptop's file picker in front of a queue of
+       strangers, which shows them a folder that is none of their business and offers
+       them nothing they could have brought with them. */
+    <span className="hinted" key="upload">
+      <label className="btn" aria-describedby="upload-hint">
+        Upload a portrait
+        <input type="file" accept="image/*" hidden onChange={(event) => takeFile(event.target.files?.[0])} />
+      </label>
+      {/* This one earns its place more than the others: the button says "Upload",
+          which is a word that means sending a file somewhere, and here it does not. */}
+      <span id="upload-hint" className="hinted__tip" role="tooltip">
+        Nothing is uploaded. The photo is read in this browser and never leaves it.
+      </span>
+    </span>
+  );
+  const live = (
+    <span className="hinted" key="live">
+      {/* First and dark at a show, where it is the thing to press without thinking:
+          live asks nothing of a stranger — stand there and the drawing follows you —
+          while the still path wants a face framed in a square and a deliberate
+          shutter, which is more to absorb with a queue behind you. It says "Start"
+          there for the same reason: with the camera's own button renamed, "Start" is
+          the one word nobody has to think about. */}
+      <button
+        type="button"
+        className={`btn${show ? " btn--dark" : ""}`}
+        aria-describedby="live-hint"
+        onClick={startLive}
+      >
+        {show ? "Start" : "Go live"}
+      </button>
+      <span id="live-hint" className="hinted__tip" role="tooltip">
+        The same thing, over and over: a frame is drawn, then the next one. Nothing is uploaded or stored.
+      </span>
+    </span>
+  );
+
   return (
     <div className="app">
       <Bar
@@ -341,45 +401,7 @@ export default function App() {
               />
             </div>
             <p className="lede">Turn a portrait into shapes, reveal hidden simplicity!</p>
-            <div className="actions">
-              <span className="hinted">
-                <button type="button" className="btn btn--dark" aria-describedby="camera-hint" onClick={startCamera}>
-                  Start
-                </button>
-                <span id="camera-hint" className="hinted__tip" role="tooltip">
-                  Your camera never leaves this browser. The photograph is not uploaded or stored.
-                </span>
-              </span>
-              {/* Not at a show. It opens the host laptop's file picker in front of a queue of
-                  strangers, which shows them a folder that is none of their business and offers
-                  them nothing they could have brought with them. */}
-              {!show && (
-                <span className="hinted">
-                  <label className="btn" aria-describedby="upload-hint">
-                    Upload a portrait
-                    <input
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      onChange={(event) => takeFile(event.target.files?.[0])}
-                    />
-                  </label>
-                  {/* This one earns its place more than the others: the button says "Upload",
-                      which is a word that means sending a file somewhere, and here it does not. */}
-                  <span id="upload-hint" className="hinted__tip" role="tooltip">
-                    Nothing is uploaded. The photo is read in this browser and never leaves it.
-                  </span>
-                </span>
-              )}
-              <span className="hinted">
-                <button type="button" className="btn" aria-describedby="live-hint" onClick={startLive}>
-                  Go live
-                </button>
-                <span id="live-hint" className="hinted__tip" role="tooltip">
-                  The same thing, over and over: a frame is drawn, then the next one. Nothing is uploaded or stored.
-                </span>
-              </span>
-            </div>
+            <div className="actions">{show ? [live, still] : [still, upload, live]}</div>
           </div>
         )}
 
