@@ -62,24 +62,87 @@ Two things that look like details and are not:
 
 ## Files
 
-|                            |                                                                         |
-| -------------------------- | ----------------------------------------------------------------------- |
-| `src/App.jsx`              | one `phase` string; warm-up, capture, progress, the two save buttons    |
-| `src/capture.js`           | camera and file into a canvas at one working size; EXIF; camera errors  |
-| `src/watercolorSprites.js` | paints each piece once and rasterizes it                                |
-| `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them         |
-| `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together |
-| `src/liveFacets.js`        | the live loop: grab, trace, draw, and only then grab again              |
-| `src/LiveView.jsx`         | the live screen — the camera, the picture beside it, and two buttons    |
-| `src/hooks/useShowMode.js` | reads `?show=true`, and keeps it on every in-app link                   |
-| `src/ScanToSave.jsx`       | the QR a phone takes the picture away with, in show mode                |
-| `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                 |
-| `src/lib/record.js`        | what a portrait becomes when it is written down                         |
-| `src/lib/facetsApi.js`     | the gallery, keyset-paged, never selecting `outlines` in a list         |
-| `supabase/*.sql`           | the two tables and the bucket, their policies and their size limits     |
+|                            |                                                                          |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `src/App.jsx`              | one `phase` string; warm-up, capture, progress, the two save buttons     |
+| `src/capture.js`           | camera and file into a canvas at one working size; EXIF; camera errors   |
+| `src/watercolorSprites.js` | paints each piece once and rasterizes it                                 |
+| `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them          |
+| `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together  |
+| `src/liveFacets.js`        | the live loop: grab, trace, draw, and only then grab again               |
+| `src/LiveView.jsx`         | the live screen — the camera, the picture beside it, and two buttons     |
+| `src/hooks/useShowMode.js` | reads `?show=true`, and keeps it on every in-app link                    |
+| `src/ScanToSave.jsx`       | the QR a phone takes the picture away with, in show mode                 |
+| `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                  |
+| `src/lib/record.js`        | what a portrait becomes when it is written down                          |
+| `src/lib/thumbnail.js`     | the card's picture, painted once at save time instead of on every visit  |
+| `src/lib/galleryApi.js`    | the gallery: one request a section, never selecting `outlines`           |
+| `supabase/*.sql`           | the two tables and the two buckets, their policies and their size limits |
 
 The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
 the washes here and the washes there cannot drift apart.
+
+## Gallery thumbnails
+
+A card used to be an `<svg>` painted from the row's `pieces`: a paper filter and a four-octave
+turbulence wash **per piece**, and a portrait averages seventeen. Measured on the live gallery
+once the show section filled up — **93 cards, 1,742 `feTurbulence` filters, 13,968 DOM nodes**,
+all of it rebuilt in every visitor's browser on every visit, to arrive at pictures that had not
+changed since the rows were written. Only 201 KB crossed the network; this was never a bandwidth
+problem.
+
+So `facets.thumb_url` holds a 480px WebP, about 11 KB, painted by `src/lib/thumbnail.js` using
+the same `watercolor()` the SVG download calls — a thumbnail painted by a second renderer is one
+that can disagree with the portrait it stands for.
+
+Three things about it are load-bearing:
+
+- **The upload happens before the insert.** `facets` has deliberately no update policy, so an
+  anonymous visitor gets exactly one write and the URL has to be in hand when it happens.
+- **It is allowed to fail.** A thumbnail that cannot be made or uploaded is logged and the row
+  is written with `thumb_url` null. `Watercolor.jsx` still paints those, along with the bundled
+  examples and every row written before the column existed.
+- **`pad: 0`.** `watercolor()` pads by 24 for the download, where a wash past the frame would be
+  cut. A padded thumbnail sits smaller inside its square than the card it replaces.
+
+## No paging, and pictures that arrive with the viewport
+
+The community grid used to page on scroll: a sentinel at the foot of it, an
+`IntersectionObserver`, a keyset cursor on `(created_at, id)`, and a spinner for the next
+screenful. All of that existed for one reason — every card carried its own `pieces`, so a long
+gallery could not arrive at once.
+
+With the picture stored, `pieces` is only needed for a card that has no thumbnail. Dropping it
+from the list query took the same 94 rows from **184 KB to 32 KB**: less than one page used to
+cost. So each section is one request now, and what replaces "load as you scroll" is the part
+that was always the browser's own job:
+
+- `loading="lazy"` on the image, so a picture is fetched as it comes within reach of the
+  viewport. Measured on a phone viewport: **0 thumbnails on open** — the first screen is all
+  examples — then 10, 20, 30 as you scroll, and only the 36 you actually passed if you jump.
+- `content-visibility: auto` on the card, so one that nobody has scrolled to is not laid out.
+- `aspect-ratio: 1` on the card, so a skipped one still reserves the right height.
+
+The rare row with no thumbnail gets its geometry from a second, tiny query rather than a fatter
+first one — so the SVG fallback survives without every visitor paying for it. Today no row needs
+it and that query never fires.
+
+`npm run thumbs` paints what is missing (add `--write`); `npm run thumbs:gc` deletes images no
+row points at. Orphans exist on purpose: removing a portrait deletes the row and leaves the
+image, because a storage delete policy loose enough to let you remove your own card would let
+anybody remove anybody's.
+
+Honest about what this did not fix: the scroll stutter on a long gallery is the cost of laying
+out ninety cards, not of the filters. Measured at 6× CPU throttle, worst frame was 37.9 ms
+as-is and 39.1 ms with the filters removed — removing them changes nothing a thumb can feel.
+
+`content-visibility: auto` on `.card` has been there since the gallery had two sections, so the
+browser was already skipping the cards nobody had scrolled to. What it could not do was give a
+skipped card the right HEIGHT: a skipped card's size comes from `contain-intrinsic-size`, which
+was a flat 260px guess against a card as wide as the column, so the page grew as you scrolled —
+26,063px to 30,767px over one pass of a 93-card gallery, dragging the scrollbar and your place
+in it the whole way. `aspect-ratio: 1` on the card answers for every card, skipped or drawn, and
+the guess is gone with it. Measured after: 34,393px at every scroll position.
 
 ## Show mode
 
@@ -139,8 +202,8 @@ portraits made at a show in a third — see Show mode above.
 The Gallery link is always in the corner. Add to gallery and Looks off? are the only parts that
 need Supabase, and they are hidden rather than shown-and-broken when it is not configured. To turn them on:
 
-1. Run `supabase/facets.sql`, `supabase/reports.sql` and `supabase/storage.sql` in the Supabase
-   SQL editor. Re-run
+1. Run `supabase/facets.sql`, `supabase/reports.sql`, `supabase/storage.sql` and
+   `supabase/thumbs.sql` in the Supabase SQL editor. Re-run
    `facets.sql` whenever it changes and **before deploying the change**: every list query names
    its columns, so a frontend asking for a column the table does not have fails the whole
    gallery, not only the feature that added it. The file is written to be re-runnable.

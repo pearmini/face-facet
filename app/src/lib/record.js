@@ -12,8 +12,8 @@ const RECORD_VERSION = 1;
 // What a portrait becomes when it is written down.
 //
 // Two halves, kept apart on purpose. `pieces` is what gets drawn — every list query asks for it,
-// and the gallery grid draws its cards straight from it, so there is no snapshot to take and no
-// image to upload. It is small and rounded. `outlines` is the whole truth, the input
+// and it is what a card's stored thumbnail was painted from, so the picture and the geometry
+// are the same thing twice rather than two records to keep in step. It is small and rounded. `outlines` is the whole truth, the input
 // `facePieces` replays to reproduce the geometry exactly; it is forty times larger and is read
 // only when one portrait is opened.
 //

@@ -17,9 +17,13 @@ import {reactAttributes} from "./lib/reactAttributes.js";
  *
  * The same washes the portraits themselves are painted in, from the same module rather than a
  * copy of it — a grid of flat polygons was a different picture from the one behind it, which
- * made the gallery look like a plan of the work instead of the work. Drawing from `pieces`
- * rather than from a saved image means there is no snapshot to take, nothing to upload, and
- * nothing to go stale if the renderer changes.
+ * made the gallery look like a plan of the work instead of the work.
+ *
+ * The gallery now shows a stored thumbnail where a row has one, because painting ninety of
+ * these at once was 1,742 turbulence filters in every visitor's browser. This is still what
+ * paints the bundled examples, every row written before that column existed, and any row whose
+ * upload failed — and it is still the definition: a thumbnail is a picture OF this, made by
+ * handing the same `pieces` to `watercolor()`, which is why the two cannot disagree.
  *
  * Lifted out of GalleryPage when the "How it works" page needed the last step painted the same
  * way the gallery paints a card. Its own comment there already said why a second copy would be

@@ -654,7 +654,18 @@
 .card {
   position: relative;
   content-visibility: auto;
-  contain-intrinsic-size: auto 260px;
+  /* Square, stated on the card itself and not only on the art inside it. `content-visibility`
+     skips the contents of an off-screen card, which means its height cannot come from them —
+     it comes from `contain-intrinsic-size`, a guess, and a guess of 260px against a real card
+     of whatever the column is wide made the page grow as you scrolled: 26,063px to 30,767px
+     over one pass of a 93-card gallery, with the scrollbar and your place in it moving the
+     whole way. An aspect ratio is derived from the width, which containment does not hide.
+
+     And no `contain-intrinsic-size` beside it: a stated height is taken over a derived one,
+     so the two together left the grid in two minds — some cards 243x243 and the skipped ones
+     243x260, which is a ragged row for no reason. The ratio alone answers for every card,
+     on screen or not. */
+  aspect-ratio: 1;
 }
 
 .card__link {
@@ -670,9 +681,24 @@
    that — so nothing is cropped or stretched to achieve it. */
 .card__art {
   width: 100%;
+  /* `height: auto` is load-bearing, not tidying. The `<img>` carries width and height
+     attributes so the box is reserved before it loads, and those become PRESENTATIONAL HINTS
+     — `height: 480px` among them. `width: 100%` above overrides the width hint; nothing was
+     overriding the height one, so both dimensions were definite, `aspect-ratio` was ignored,
+     and the card came out 241x480 where an example card is 241x241. `object-fit: cover` then
+     cropped a square picture into a half-height box, which is why every face was blown up to
+     twice its size and cut off. */
+  height: auto;
   aspect-ratio: 1;
   display: block;
   background: var(--paper);
+  /* Shared by the two things a card can be: a stored thumbnail, which is an `<img>`, and the
+     `<svg>` painted from `pieces` when there is no thumbnail. These two lines are what make
+     them land in the same place — `cover` from the top is CSS for `preserveAspectRatio` with
+     `xMidYMin slice`, which is what the SVG asks for. They do nothing to the `<svg>`, which
+     does its own cropping, and everything to the `<img>`. */
+  object-fit: cover;
+  object-position: top;
 }
 
 /* The card you were just sent to, by /gallery#facet-<id>. See GalleryPage.jsx for why this is
@@ -729,18 +755,6 @@
   display: grid;
   place-items: center;
   min-height: 50vh;
-}
-
-/* The same box at the foot of the grid, where it is a footer rather than an empty section
-   holding a screen open. Half a screen of air under the last row would read as the end of the
-   gallery, which is the thing it is there to say is not true yet. */
-.sheet__waiting--more {
-  min-height: 0;
-  padding: 1.75rem 0 0.5rem;
-}
-
-.sentinel {
-  height: 1px;
 }
 
 /* The front page is the one screen that is mostly air, so it gets more of it than the working

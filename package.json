@@ -60,6 +60,8 @@
     "steps": "node script/make-steps.js",
     "bless": "node script/bless.js",
     "rebake": "node script/rebake.js",
+    "thumbs": "node script/thumbs.js",
+    "thumbs:gc": "node script/thumbs-gc.js",
     "shoot": "node script/shoot.js",
     "prepublishOnly": "rm -rf dist && rollup -c"
   },

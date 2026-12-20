@@ -10,9 +10,9 @@
 -- column that was not selected — so keeping the big half in the row costs the grid nothing, and
 -- saves a storage bucket, a compression step, a two-phase upload and an orphan sweep.
 --
--- No image is stored at all, of any kind: not the photograph, and not a picture of the result.
--- The gallery grid draws its cards from `pieces`, so there is nothing to upload and nothing to
--- delete alongside a row.
+-- No PHOTOGRAPH is stored, of any kind or size. A small picture of the RESULT is — see
+-- `thumb_url` below — because painting ninety cards from `pieces` in every visitor's browser
+-- cost 1,742 turbulence filters a visit. It is the drawing, never the face.
 --
 -- `pieces` is a cache of `outlines` and goes out of date when the geometry changes — the card
 -- keeps the old drawing while /facet/:id replays the outlines and shows the new one. That is
@@ -58,6 +58,30 @@ alter table public.facets drop constraint if exists show_tag_shape;
 alter table public.facets add constraint show_tag_shape
   check (show_tag is null or show_tag ~ '^[a-z0-9-]{1,40}$');
 
+-- Where the card's picture lives: a 480px WebP in the `thumbs` bucket, painted from these very
+-- `pieces` at the moment the row was written. The grid shows that image instead of repainting
+-- seventeen filtered shapes in every visitor's browser on every visit.
+--
+-- Nullable, and the gallery falls back to painting the SVG when it is null — which is the case
+-- for every row written before this column existed, for the bundled examples, and for any row
+-- whose upload failed. A thumbnail is a convenience; `pieces` is still the portrait.
+--
+-- Written as part of the INSERT, never afterwards: there is deliberately no update policy, so
+-- the thumbnail is uploaded first and its URL arrives as a column like any other.
+alter table public.facets add column if not exists thumb_url text;
+
+-- Our own bucket or nothing. Anyone may insert a row — that is the whole design — and the
+-- gallery renders this straight into an `<img src>`, so without a check anybody could put a
+-- card in front of every visitor pointing at any image anywhere, and collect their addresses
+-- while it loaded. The pattern is the public URL of a `thumbs` object in a Supabase project
+-- and the uuid filename `uploadThumb` writes; it names no project in particular, so this file
+-- stays portable.
+alter table public.facets drop constraint if exists thumb_url_shape;
+alter table public.facets add constraint thumb_url_shape check (
+  thumb_url is null or
+  thumb_url ~ '^https://[a-z0-9]+\.supabase\.co/storage/v1/object/public/thumbs/[0-9a-f-]{36}\.webp$'
+);
+
 -- The show's own section reads this, and the community section reads around it. Partial, since
 -- the column is null for nearly every row and an index over those nulls would be most of the
 -- table for nothing.
@@ -65,8 +89,9 @@ create index if not exists facets_show_idx
   on public.facets (show_tag, created_at desc, id desc)
   where show_tag is not null;
 
--- Matches the keyset paging in facetsApi.js, including the tiebreak: two portraits can land in
--- the same millisecond, and a cursor that is not unique skips rows.
+-- Matches the ordering galleryApi.js asks for, including the tiebreak: two portraits can land
+-- in the same millisecond, and an order that is not unique shuffles rows between visits. It
+-- was keyset paging that needed this first; one request a section still needs the sort.
 create index if not exists facets_created_idx on public.facets (created_at desc, id desc);
 
 alter table public.facets enable row level security;

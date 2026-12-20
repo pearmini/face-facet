@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import Bar from "./Bar.jsx";
 import Watercolor from "./Watercolor.jsx";
@@ -11,6 +11,10 @@ import Spinner from "./Spinner.jsx";
 
 import "./App.css";
 
+// What `renderThumb` writes, repeated here only so the `<img>` reserves the right box before
+// it loads. The card is square and sized by CSS, so this is an aspect ratio, not a size.
+const THUMB = 480;
+
 function Cell({card, id, to, onRemove, ringed}) {
   return (
     // Named, so /gallery#facet-<id> can point at this card. The prefix is there because an id
@@ -20,7 +24,26 @@ function Cell({card, id, to, onRemove, ringed}) {
       {/* Named, so a screen reader hears "Open the Veil portrait" rather than ten identical
           links, and so hovering a card tells you what it is. */}
       <Link to={to} className="card__link" aria-label={`Open the ${card.label ?? "saved"} portrait`} title={card.label}>
-        <Watercolor card={card} id={id} />
+        {/* The picture, painted once when the portrait was saved, or painted here and now when
+            there is no stored one — the bundled examples, every row written before thumbnails,
+            and anything whose upload failed. Keeping both is what lets the thumbnail be an
+            optimisation rather than a dependency: `pieces` is still the portrait.
+
+            `loading="lazy"` is the other half of the point. The show section arrives whole, so
+            a visitor who never scrolls past the first row fetches the first row. */}
+        {card.thumbUrl ? (
+          <img
+            className="card__art"
+            src={card.thumbUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            width={THUMB}
+            height={THUMB}
+          />
+        ) : (
+          <Watercolor card={card} id={id} />
+        )}
       </Link>
       {onRemove && (
         <button type="button" className="card__remove" onClick={onRemove} aria-label="Remove this portrait">
@@ -34,72 +57,55 @@ function Cell({card, id, to, onRemove, ringed}) {
 export default function GalleryPage() {
   const {show, to} = useShowMode();
   const [cards, setCards] = useState([]);
-  const [cursor, setCursor] = useState(null);
-  const [done, setDone] = useState(!isGalleryConfigured());
   const [error, setError] = useState(null);
   // Only the community half waits. While the two shared one grid, with the saved portraits
   // first, nothing could be drawn until the request landed — anything drawn earlier was shoved
   // sideways when it did. In two sections the examples are above the fold and never move, so
   // they paint immediately and the section below fills in under them.
   const [settled, setSettled] = useState(!isGalleryConfigured());
-  // The show's own portraits, fetched whole rather than a screen at a time: a show is a finite
-  // evening, and this section is a record of one. Kept apart from `cards` so the two sections
-  // can swap places without either of them reloading.
+  // Kept apart from `cards` so the two sections can swap places without either reloading.
   const [showCards, setShowCards] = useState([]);
-  // The guard stays a ref: it is read and set in the same tick the observer fires, and state
-  // set at the top of `more` would not be visible to the call the next intersection makes.
-  const loading = useRef(false);
-  // And this is the same fact again, in a form the page can draw. Only for pages AFTER the
-  // first — the first one has the section's own spinner, and two arcs for one request is two
-  // requests as far as anyone reading the page is concerned.
-  const [paging, setPaging] = useState(false);
-  const sentinel = useRef(null);
 
-  const more = useCallback(async () => {
-    if (loading.current || done) return;
-    loading.current = true;
-    if (cursor) setPaging(true);
-    try {
-      // Everything that belongs to no show. The show's portraits have a section of their own
-      // on this same page, and without this they would be in both of them.
-      const page = await listFacets({before: cursor, untagged: true});
-      setCards((previous) => [...previous, ...page.cards]);
-      setCursor(page.cursor);
-      setDone(page.done);
-    } catch (e) {
-      setError(e.message);
-      setDone(true);
-    } finally {
-      loading.current = false;
-      setPaging(false);
-      setSettled(true);
-    }
-  }, [cursor, done]);
-
-  useEffect(() => {
-    void more();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  // Both sections, one request each, everything they hold.
+  //
+  // This used to page on scroll: a sentinel at the foot of the grid, an IntersectionObserver,
+  // a keyset cursor and a spinner for the next screenful. All of that existed because a card
+  // carried its own `pieces` — 90 KB of geometry a portrait — so a long gallery could not
+  // arrive at once. A card is now an `<img>` and the geometry stays on the server, which took
+  // the same 94 rows from 184 KB to 32 KB: less than one page used to cost.
+  //
+  // What replaces it is the thing that was always better suited to the job. `loading="lazy"`
+  // on each image means the browser fetches a picture as it comes within reach of the
+  // viewport, and `content-visibility: auto` on the card means it does not even lay out the
+  // ones nobody has scrolled to. Both are the browser's own work, on its own schedule, and
+  // neither can leave the grid half-loaded the way a failed page request could.
   useEffect(() => {
     if (!isGalleryConfigured()) return undefined;
     let cancelled = false;
-    listShowFacets(SHOW_TAG)
-      .then((found) => !cancelled && setShowCards(found))
-      .catch((e) => !cancelled && setError(e.message));
+    (async () => {
+      // `allSettled`, not `all`. These were two effects with two fates before they were
+      // folded together, and `all` rejects on the first failure — so a show section that
+      // fell over took the community grid down with it, and the page went from "one section
+      // is missing" to "the gallery is empty". They are two requests; they fail apart.
+      const [community, ofTheShow] = await Promise.allSettled([
+        // Everything that belongs to no show. The show's portraits have a section of their
+        // own on this same page, and without this they would be in both of them.
+        listFacets({untagged: true}),
+        listShowFacets(SHOW_TAG),
+      ]);
+      if (cancelled) return;
+      if (community.status === "fulfilled") setCards(community.value);
+      if (ofTheShow.status === "fulfilled") setShowCards(ofTheShow.value);
+      // One notice either way: two lines saying the same thing about one outage reads as two
+      // outages. The section that did land still draws.
+      const fell = [community, ofTheShow].find((r) => r.status === "rejected");
+      if (fell) setError(fell.reason.message);
+      setSettled(true);
+    })();
     return () => {
       cancelled = true;
     };
   }, []);
-
-  // A page at a time as the bottom comes into view, rather than every row at once.
-  useEffect(() => {
-    const node = sentinel.current;
-    if (!node || done) return undefined;
-    const observer = new IntersectionObserver((entries) => entries[0].isIntersecting && void more());
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [more, done]);
 
   // Which card to ring, read once from the address: /gallery#facet-<id>.
   //
@@ -118,8 +124,8 @@ export default function GalleryPage() {
   // waiting for a network request that has nothing to do with it would hold up a link that
   // could have been answered immediately.
   //
-  // Once only, which is what the ref is for: later pages arrive as you scroll, and re-running
-  // this would keep yanking you back up to a card you have already seen.
+  // Once only, which is what the ref is for: the two sections land at different moments, and
+  // re-running this would keep yanking you back up to a card you have already seen.
   const scrolled = useRef(false);
   useEffect(() => {
     if (!ringed || scrolled.current) return;
@@ -129,10 +135,10 @@ export default function GalleryPage() {
     // whole point is to answer "did it go in?" immediately.
     node.scrollIntoView({block: "center", behavior: "instant"});
     scrolled.current = true;
-    // `showCards` as well as `settled`: the two sections are two requests, and a portrait made
-    // at the kiosk is in the second one. "Added — see it" links straight to it, so without this
-    // the effect last ran before that card existed and the page simply stayed at the top —
-    // while the ring still drew, which looks like a scroll that failed.
+    // `showCards` as well as `settled`: the two sections still arrive as two requests, and a
+    // portrait made at the kiosk is in the second one. "Added — see it" links straight to it,
+    // so without this the effect last ran before that card existed and the page simply stayed
+    // at the top — while the ring still drew, which looks like a scroll that failed.
   }, [settled, showCards, ringed]);
 
   const remove = async (card) => {
@@ -175,15 +181,6 @@ export default function GalleryPage() {
             />
           ))}
         </ul>
-      )}
-      <div ref={sentinel} className="sentinel" />
-      {/* Scrolling to the bottom fetched the next screenful in silence: the grid simply grew
-          when it arrived, and on a slow connection the bottom of the page looked like the end
-          of the gallery. */}
-      {paging && (
-        <div className="sheet__waiting sheet__waiting--more">
-          <Spinner label="Loading more portraits" />
-        </div>
       )}
     </section>
   );
