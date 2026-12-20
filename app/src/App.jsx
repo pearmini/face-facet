@@ -307,62 +307,64 @@ export default function App() {
     }
   }, [result, note]);
 
-  // Named rather than written where they are used, because a show puts them in the other order
-  // and a row that repeats both bodies is a row where only one of them gets fixed. Same pattern
-  // as the gallery's two sections.
+  // Named rather than written where they are used, because a show drops one of them and a row
+  // that repeats the bodies is a row where only one copy gets fixed. Same pattern as the
+  // gallery's two sections.
   const still = (
     <span className="hinted" key="still">
-      {/* "Start" on the ordinary site, where it is the first thing and the dark one.
-          At a show it is the second thing, and the second thing has to say which of
-          the two it is — so "Photo", which is short enough to take in sideways and
-          names the one way it differs. */}
-      <button
-        type="button"
-        className={`btn${show ? "" : " btn--dark"}`}
-        aria-describedby="camera-hint"
-        onClick={startCamera}
-      >
-        {show ? "Photo" : "Start"}
+      {/* Second in both rows, and in both it has to say which of the two it is. At a
+          show that is "Photo" — short enough to take in sideways, and it names the one
+          way it differs from the button beside it. On the ordinary site there is room
+          to say "Take a portrait", which also puts it in step with "Upload a portrait"
+          next to it: the same thing arriving two ways. */}
+      <button type="button" className="btn" aria-describedby="camera-hint" onClick={startCamera}>
+        {show ? "Photo" : "Take a portrait"}
       </button>
+      {/* Second, after the tip that already said the camera stays here — so this one
+          spends its words on the difference instead of repeating it. */}
       <span id="camera-hint" className="hinted__tip" role="tooltip">
-        Your camera never leaves this browser. The photograph is not uploaded or stored.
+        The same camera, one frame instead of a stream. The photograph is not uploaded or stored.
       </span>
     </span>
   );
   const upload = (
     /* Not at a show. It opens the host laptop's file picker in front of a queue of
        strangers, which shows them a folder that is none of their business and offers
-       them nothing they could have brought with them. */
+       them nothing they could have brought with them. Last of the three, because it
+       is the one path that needs a file you brought. */
     <span className="hinted" key="upload">
       <label className="btn" aria-describedby="upload-hint">
         Upload a portrait
         <input type="file" accept="image/*" hidden onChange={(event) => takeFile(event.target.files?.[0])} />
       </label>
       {/* This one earns its place more than the others: the button says "Upload",
-          which is a word that means sending a file somewhere, and here it does not. */}
+          which is a word that means sending a file somewhere, and here it does not.
+          It no longer opens "Nothing is uploaded", because the two tips before it
+          end on that phrase and a third would read as boilerplate rather than as an
+          answer to the word on this particular button. */}
       <span id="upload-hint" className="hinted__tip" role="tooltip">
-        Nothing is uploaded. The photo is read in this browser and never leaves it.
+        No file is sent anywhere. The photo is read in this browser and never leaves it.
       </span>
     </span>
   );
   const live = (
     <span className="hinted" key="live">
-      {/* First and dark at a show, where it is the thing to press without thinking:
-          live asks nothing of a stranger — stand there and the drawing follows you —
-          while the still path wants a face framed in a square and a deliberate
-          shutter, which is more to absorb with a queue behind you. It says "Start"
-          there for the same reason: with the camera's own button renamed, "Start" is
-          the one word nobody has to think about. */}
-      <button
-        type="button"
-        className={`btn${show ? " btn--dark" : ""}`}
-        aria-describedby="live-hint"
-        onClick={startLive}
-      >
-        {show ? "Start" : "Go live"}
+      {/* First and dark everywhere, and called "Start" everywhere. It is the thing to
+          press without thinking: live asks nothing of you — stand there and the drawing
+          follows you — while the still path wants a face framed in a square and a
+          deliberate shutter. That was decided for a show, with a queue behind you, but
+          it is no less true alone at a desk, and the first button on a page about faces
+          should be the one that starts drawing yours. "Go live" named a mode; "Start"
+          asks nobody to know what the modes are. */}
+      <button type="button" className="btn btn--dark" aria-describedby="live-hint" onClick={startLive}>
+        Start
       </button>
+      {/* First in the row, so first to be read, so it carries the whole claim. It used to
+          say "the same thing, over and over", which only parses once you have read the
+          still button's tip — fine when live came last, nonsense now that it comes
+          first. Nothing above it to lean on, so it leans on nothing. */}
       <span id="live-hint" className="hinted__tip" role="tooltip">
-        The same thing, over and over: a frame is drawn, then the next one. Nothing is uploaded or stored.
+        Your camera never leaves this browser. Each frame is drawn and thrown away, and nothing is uploaded or stored.
       </span>
     </span>
   );
@@ -401,7 +403,8 @@ export default function App() {
               />
             </div>
             <p className="lede">Turn a portrait into shapes, reveal hidden simplicity!</p>
-            <div className="actions">{show ? [live, still] : [still, upload, live]}</div>
+            {/* Same order either way now — a show just leaves the file picker out. */}
+            <div className="actions">{show ? [live, still] : [live, still, upload]}</div>
           </div>
         )}
 
