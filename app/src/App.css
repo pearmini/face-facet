@@ -166,6 +166,8 @@
   flex-wrap: wrap;
   gap: 0.6rem;
   justify-content: center;
+  /* The fallback anchor for a tooltip too wide to centre over its own button. See .hinted__tip. */
+  position: relative;
 }
 
 /* Three different elements wear this class — a button, a link, and the label that fronts the
@@ -230,10 +232,13 @@
   margin-top: clamp(0.75rem, 3.5vh, 2rem);
 }
 
-/* A tooltip on the two buttons that do something with a camera or with a server, after the
-   same pattern bio-glyph uses. It is the only place the privacy claim appears now that the
-   home page tagline is one line, and it appears exactly where somebody is deciding — with
-   their pointer over the button, about to press it.
+/* A tooltip on each of the three ways in, after the same pattern bio-glyph uses. It is the
+   only place the privacy claim appears now that the home page tagline is one line, and it
+   appears exactly where somebody is deciding — with their pointer over the button, about to
+   press it. The three are written to be read in row order: the first carries the whole claim
+   and the two after it answer the word on their own button, so they do not repeat it.
+   Positioning is per-button — centred over whichever button it belongs to — so reordering the
+   row costs nothing here. Below 42rem it is not, and the second rule down says why.
    `focus-within` as well as `hover`, so it is reachable by keyboard and not only by mouse. */
 .hinted {
   position: relative;
@@ -246,7 +251,7 @@
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
-  max-width: min(17rem, 80vw);
+  max-width: min(17rem, calc(100vw - 2rem));
   padding: 0.5rem 0.7rem;
   font-size: 0.8rem;
   line-height: 1.35;
@@ -269,6 +274,30 @@
 .hinted:focus-within .hinted__tip {
   opacity: 1;
   visibility: visible;
+}
+
+/* A bubble centred over its own button hangs off the side of the screen once the row is narrower
+   than the bubble is wide. "Start" is the first and narrowest button, so its centre sits nearest
+   the left edge and it goes first: 68px off-screen at 430px wide, 37px at 320px. The last button
+   does the same on the right, 28px at 430px. Capping the width cannot fix it — the cap that keeps
+   a bubble centred on a button 68px from the edge is about 100px, which is too narrow to read a
+   sentence in.
+   So below 42rem the one line here hands the anchor from the button to the ROW: with .hinted
+   static, `left: 50%` above resolves against .actions, and the bubble centres on the row's centre
+   rather than on one button's. The row is centred in the page at every width and in both modes —
+   358px wide on the ordinary site, 149px at a show, both centred on 195 at 390px — so a bubble
+   centred on it is centred in the page and cannot reach either edge.
+   Centring, not spanning: `left: 50%` with the translate, and not `left: 0; right: 0` with an auto
+   margin. An auto margin cannot centre something wider than the box it is in — the margins resolve
+   to zero and the bubble sits flush left, which is how a show's narrow two-button row still hung
+   3px off the right edge.
+   What this gives up is adjacency: with the row wrapped onto two lines the bubble sits above both,
+   a line away from a button on the second. Worth it against text off the screen, which is not a
+   tooltip at all. */
+@media (max-width: 42rem) {
+  .hinted {
+    position: static;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

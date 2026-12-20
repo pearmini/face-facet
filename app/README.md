@@ -14,6 +14,23 @@ npm run build:app
 The gallery is optional. Without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` the app still
 takes a photograph and draws it; the Gallery link and the two save buttons are simply not shown.
 
+## The front page: Start · Take a portrait · Upload a portrait
+
+Three ways in, and the order is the argument. **Start** is first and the dark one because it
+asks nothing of you: stand there and the drawing follows you, frame after frame. The other two
+want something first — a face held in a square and a deliberate shutter press, or a file you
+already have. The live path was given the dark button for a kiosk with a queue behind it, and
+it turned out to be the right first button anywhere: the first thing on a page about faces
+should be the thing that starts drawing yours.
+
+The labels say what happens, not which mode you are in. **Go live** named a mode and asked you
+to know what the modes were; **Start** asks nothing. **Take a portrait** and **Upload a
+portrait** are deliberately a pair — the same thing arriving two ways, one through the camera
+and one off the disk.
+
+A show reorders nothing. It only drops the file picker and shortens the camera's label; see
+Show mode below.
+
 ## What it does with your photograph
 
 Nothing is uploaded. Both models run in this browser, the camera frame is drawn to a canvas,
@@ -149,14 +166,11 @@ the guess is gone with it. Measured after: 34,393px at every scroll position.
 `?show=true` reads the same app as a kiosk. It is for a machine standing unattended in a room —
 the NYU ITP Winter Show, to begin with — and it changes five things:
 
-- **The front page is Start · Photo, in that order.** Live comes first and takes the dark style,
-  because it asks nothing of a stranger — stand there and the drawing follows you — while the
-  still path wants a face framed in a square and a deliberate shutter press, which is more to
-  absorb with a queue behind you. The labels swap with the order: live is **Start**, the one word
-  nobody has to think about, and the camera becomes **Photo**, short enough to take in sideways
-  and naming the single way it differs. On the ordinary site the two keep their own names,
-  **Start** and **Go live**.
-- **Upload a portrait is gone.** It opens the host laptop's file picker in front of a queue.
+- **Upload a portrait is gone.** It opens the host laptop's file picker in front of a queue of
+  strangers, which shows them a folder that is none of their business and offers them nothing
+  they could have brought with them.
+- **The camera button says Photo**, not **Take a portrait**. Short enough to take in sideways,
+  and it names the single way it differs from the button beside it.
 - **The GitHub link becomes a fullscreen button**, which disappears once the page is full screen.
   Nothing else in the corner leads away from the piece.
 - **Download PNG and Download SVG become Scan to save.** A file saved here lands on the host's
