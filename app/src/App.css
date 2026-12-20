@@ -670,6 +670,14 @@
    that — so nothing is cropped or stretched to achieve it. */
 .card__art {
   width: 100%;
+  /* `height: auto` is load-bearing, not tidying. The `<img>` carries width and height
+     attributes so the box is reserved before it loads, and those become PRESENTATIONAL HINTS
+     — `height: 480px` among them. `width: 100%` above overrides the width hint; nothing was
+     overriding the height one, so both dimensions were definite, `aspect-ratio` was ignored,
+     and the card came out 241x480 where an example card is 241x241. `object-fit: cover` then
+     cropped a square picture into a half-height box, which is why every face was blown up to
+     twice its size and cut off. */
+  height: auto;
   aspect-ratio: 1;
   display: block;
   background: var(--paper);
