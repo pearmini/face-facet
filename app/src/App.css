@@ -673,6 +673,13 @@
   aspect-ratio: 1;
   display: block;
   background: var(--paper);
+  /* Shared by the two things a card can be: a stored thumbnail, which is an `<img>`, and the
+     `<svg>` painted from `pieces` when there is no thumbnail. These two lines are what make
+     them land in the same place — `cover` from the top is CSS for `preserveAspectRatio` with
+     `xMidYMin slice`, which is what the SVG asks for. They do nothing to the `<svg>`, which
+     does its own cropping, and everything to the `<img>`. */
+  object-fit: cover;
+  object-position: top;
 }
 
 /* The card you were just sent to, by /gallery#facet-<id>. See GalleryPage.jsx for why this is

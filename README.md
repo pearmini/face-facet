@@ -334,8 +334,15 @@ it has. `linework` draws the same face in 2–5 kB.
 ## Privacy
 
 The camera frame is drawn, measured and discarded in the browser. No photograph is produced,
-stored or sent, in any form, at any size. What a saved portrait holds is `outlines` and the
-pieces derived from them — enough to draw the picture again, not enough to recover the face.
+stored or sent, in any form, at any size. What a saved portrait holds is `outlines`, the pieces
+derived from them, and a small picture of the drawing those pieces make — enough to draw the
+picture again, not enough to recover the face.
+
+That last part is newer than the rest, so it is worth being exact about. Adding a portrait to
+the gallery uploads a 480-pixel image of **the drawing** — the same flat shapes the grid was
+painting anyway, from the same renderer — so that the gallery can show ninety cards without
+rebuilding ninety watercolours in your browser. It is not a photograph, it is not derived from
+one beyond the geometry already stored, and nothing of the camera frame survives in it.
 
 The only photograph the app ever shows you is the pair at the top of this page and on
 `/about`, which is a [Pexels](https://www.pexels.com/photo/two-women-smiling-3225723/)

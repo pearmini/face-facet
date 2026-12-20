@@ -1,4 +1,5 @@
 import {getBrowserId} from "./browserId.js";
+import {renderThumb, uploadThumb} from "./thumbnail.js";
 import {recordColumns} from "./record.js";
 import {getSupabase} from "./supabase.js";
 
@@ -8,7 +9,7 @@ import {getSupabase} from "./supabase.js";
 // it got away with because a portrait there was one small path. Here the replay input is 90KB a
 // portrait, so asking for it by habit would pull tens of megabytes to draw a grid. Naming
 // the columns is what keeps that honest; `select("*")` would undo the whole storage design.
-const CARD = "id, width, height, pieces, palette_domain, browser_id, created_at, show_tag";
+const CARD = "id, width, height, pieces, palette_domain, browser_id, created_at, show_tag, thumb_url";
 
 function toCard(row) {
   return {
@@ -20,6 +21,9 @@ function toCard(row) {
     mine: row.browser_id === getBrowserId(),
     createdAt: row.created_at,
     showTag: row.show_tag ?? null,
+    // Null for every row written before thumbnails existed, and for any whose upload failed.
+    // The grid paints those from `pieces`, as it used to paint all of them.
+    thumbUrl: row.thumb_url ?? null,
   };
 }
 
@@ -76,16 +80,51 @@ export async function getFacet(id) {
 }
 
 /**
- * Adds a portrait: one row, and nothing else anywhere.
+ * Adds a portrait: one row, and a picture of it.
  *
- * There is no snapshot. The grid draws its cards from `pieces`, so storing an image as well
- * would mean a second thing to upload, a second thing to delete, a second thing to leave
- * orphaned when half of it fails — and a picture that goes stale the moment the renderer
- * changes, while the geometry never does.
+ * There used to be no snapshot, deliberately — storing an image meant a second thing to upload,
+ * a second thing to leave orphaned when half of it fails, and a picture that goes stale if the
+ * renderer changes, while the geometry never does. All of that is still true. What changed is
+ * the other side of it: with the show section filling up, the grid was rebuilding 1,742
+ * turbulence filters across 93 cards in every visitor's browser, every visit, to arrive at
+ * pictures that had not changed since the rows were written.
+ *
+ * So the objections are answered rather than denied. The image is painted by the same
+ * `watercolor()` the download uses, so it cannot be a different picture from the geometry;
+ * `thumb_url` is nullable and the grid falls back to painting `pieces`, so a stale or missing
+ * one costs a visitor nothing; and the orphans are swept by `npm run thumbs:gc` rather than
+ * pretended away.
+ *
+ * The thumbnail goes up BEFORE the row. There is deliberately no update policy on `facets`, so
+ * an anonymous visitor gets exactly one write — the URL has to be in hand when it happens.
  */
 export async function addFacet(record, {showTag = null} = {}) {
   const supabase = getSupabase();
   if (!supabase) throw new Error("the gallery is not configured");
+
+  // Never at the cost of the portrait. A bucket that is full, down or misconfigured must not
+  // turn "Add to gallery" into an error message — the row is the thing somebody asked for, and
+  // a card with no thumbnail draws exactly as every card drew until now.
+  let thumbUrl = null;
+  try {
+    // Spelled out rather than handing over the record: a record carries `palette_domain` and
+    // `renderThumb` reads `paletteDomain`, so passing it whole would quietly leave the domain
+    // undefined and the thumbnail would take whichever colour order its own pieces produced —
+    // a picture in different colours from the card it stands for, and nothing would complain.
+    thumbUrl = await uploadThumb(
+      await renderThumb({
+        pieces: record.pieces,
+        width: record.width,
+        height: record.height,
+        paletteDomain: record.palette_domain,
+      }),
+    );
+  } catch (error) {
+    // The error OBJECT, not an interpolated message. A storage failure arrives as a
+    // `StorageApiError` whose `message` can be the response body — `{}` for an empty 500 —
+    // and a console line reading "Thumbnail skipped: {}" tells whoever is debugging nothing.
+    console.warn("Thumbnail skipped, the portrait was saved without one:", error);
+  }
 
   // An argument rather than a field of the record: `toRecord` is shared with the reports table,
   // which has no such column, so a portrait's show has no business in the shape both of them
@@ -97,6 +136,7 @@ export async function addFacet(record, {showTag = null} = {}) {
       palette_domain: record.palette_domain,
       browser_id: getBrowserId(),
       show_tag: showTag,
+      thumb_url: thumbUrl,
     })
     .select("id, created_at")
     .single();

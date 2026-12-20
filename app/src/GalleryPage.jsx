@@ -11,6 +11,10 @@ import Spinner from "./Spinner.jsx";
 
 import "./App.css";
 
+// What `renderThumb` writes, repeated here only so the `<img>` reserves the right box before
+// it loads. The card is square and sized by CSS, so this is an aspect ratio, not a size.
+const THUMB = 480;
+
 function Cell({card, id, to, onRemove, ringed}) {
   return (
     // Named, so /gallery#facet-<id> can point at this card. The prefix is there because an id
@@ -20,7 +24,26 @@ function Cell({card, id, to, onRemove, ringed}) {
       {/* Named, so a screen reader hears "Open the Veil portrait" rather than ten identical
           links, and so hovering a card tells you what it is. */}
       <Link to={to} className="card__link" aria-label={`Open the ${card.label ?? "saved"} portrait`} title={card.label}>
-        <Watercolor card={card} id={id} />
+        {/* The picture, painted once when the portrait was saved, or painted here and now when
+            there is no stored one — the bundled examples, every row written before thumbnails,
+            and anything whose upload failed. Keeping both is what lets the thumbnail be an
+            optimisation rather than a dependency: `pieces` is still the portrait.
+
+            `loading="lazy"` is the other half of the point. The show section arrives whole, so
+            a visitor who never scrolls past the first row fetches the first row. */}
+        {card.thumbUrl ? (
+          <img
+            className="card__art"
+            src={card.thumbUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            width={THUMB}
+            height={THUMB}
+          />
+        ) : (
+          <Watercolor card={card} id={id} />
+        )}
       </Link>
       {onRemove && (
         <button type="button" className="card__remove" onClick={onRemove} aria-label="Remove this portrait">

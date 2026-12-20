@@ -75,11 +75,45 @@ Two things that look like details and are not:
 | `src/ScanToSave.jsx`       | the QR a phone takes the picture away with, in show mode                |
 | `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                 |
 | `src/lib/record.js`        | what a portrait becomes when it is written down                         |
+| `src/lib/thumbnail.js`     | the card's picture, painted once at save time instead of on every visit |
 | `src/lib/facetsApi.js`     | the gallery, keyset-paged, never selecting `outlines` in a list         |
 | `supabase/*.sql`           | the two tables and the bucket, their policies and their size limits     |
 
 The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
 the washes here and the washes there cannot drift apart.
+
+## Gallery thumbnails
+
+A card used to be an `<svg>` painted from the row's `pieces`: a paper filter and a four-octave
+turbulence wash **per piece**, and a portrait averages seventeen. Measured on the live gallery
+once the show section filled up — **93 cards, 1,742 `feTurbulence` filters, 13,968 DOM nodes**,
+all of it rebuilt in every visitor's browser on every visit, to arrive at pictures that had not
+changed since the rows were written. Only 201 KB crossed the network; this was never a bandwidth
+problem.
+
+So `facets.thumb_url` holds a 480px WebP, about 11 KB, painted by `src/lib/thumbnail.js` using
+the same `watercolor()` the SVG download calls — a thumbnail painted by a second renderer is one
+that can disagree with the portrait it stands for.
+
+Three things about it are load-bearing:
+
+- **The upload happens before the insert.** `facets` has deliberately no update policy, so an
+  anonymous visitor gets exactly one write and the URL has to be in hand when it happens.
+- **It is allowed to fail.** A thumbnail that cannot be made or uploaded is logged and the row
+  is written with `thumb_url` null. `Watercolor.jsx` still paints those, along with the bundled
+  examples and every row written before the column existed.
+- **`pad: 0`.** `watercolor()` pads by 24 for the download, where a wash past the frame would be
+  cut. A padded thumbnail sits smaller inside its square than the card it replaces.
+
+`npm run thumbs` paints what is missing (add `--write`); `npm run thumbs:gc` deletes images no
+row points at. Orphans exist on purpose: removing a portrait deletes the row and leaves the
+image, because a storage delete policy loose enough to let you remove your own card would let
+anybody remove anybody's.
+
+Honest about what this did not fix: the scroll stutter on a long gallery is the cost of laying
+out ninety cards, not of the filters. Measured at 6× CPU throttle, worst frame went 37.9 ms
+as-is, 39.1 ms with the filters gone, and **17.7 ms with `content-visibility: auto`** on
+`.card`. That one line is the fix for scrolling, and it is not in here.
 
 ## Show mode
 
@@ -139,8 +173,8 @@ portraits made at a show in a third — see Show mode above.
 The Gallery link is always in the corner. Add to gallery and Looks off? are the only parts that
 need Supabase, and they are hidden rather than shown-and-broken when it is not configured. To turn them on:
 
-1. Run `supabase/facets.sql`, `supabase/reports.sql` and `supabase/storage.sql` in the Supabase
-   SQL editor. Re-run
+1. Run `supabase/facets.sql`, `supabase/reports.sql`, `supabase/storage.sql` and
+   `supabase/thumbs.sql` in the Supabase SQL editor. Re-run
    `facets.sql` whenever it changes and **before deploying the change**: every list query names
    its columns, so a frontend asking for a column the table does not have fails the whole
    gallery, not only the feature that added it. The file is written to be re-runnable.

@@ -58,6 +58,18 @@ alter table public.facets drop constraint if exists show_tag_shape;
 alter table public.facets add constraint show_tag_shape
   check (show_tag is null or show_tag ~ '^[a-z0-9-]{1,40}$');
 
+-- Where the card's picture lives: a 480px WebP in the `thumbs` bucket, painted from these very
+-- `pieces` at the moment the row was written. The grid shows that image instead of repainting
+-- seventeen filtered shapes in every visitor's browser on every visit.
+--
+-- Nullable, and the gallery falls back to painting the SVG when it is null — which is the case
+-- for every row written before this column existed, for the bundled examples, and for any row
+-- whose upload failed. A thumbnail is a convenience; `pieces` is still the portrait.
+--
+-- Written as part of the INSERT, never afterwards: there is deliberately no update policy, so
+-- the thumbnail is uploaded first and its URL arrives as a column like any other.
+alter table public.facets add column if not exists thumb_url text;
+
 -- The show's own section reads this, and the community section reads around it. Partial, since
 -- the column is null for nearly every row and an index over those nulls would be most of the
 -- table for nothing.

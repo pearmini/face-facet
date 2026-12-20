@@ -478,7 +478,7 @@ export default function App() {
                       </Waiting>
                     </button>
                     <span id="gallery-hint" className="hinted__tip" role="tooltip">
-                      Only the shapes are stored, never your photograph. You can remove it at any time.
+                      Only the drawing is stored, never your photograph. You can remove it at any time.
                     </span>
                   </span>
                 ))
