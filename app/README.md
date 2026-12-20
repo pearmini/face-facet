@@ -62,22 +62,22 @@ Two things that look like details and are not:
 
 ## Files
 
-|                            |                                                                         |
-| -------------------------- | ----------------------------------------------------------------------- |
-| `src/App.jsx`              | one `phase` string; warm-up, capture, progress, the two save buttons    |
-| `src/capture.js`           | camera and file into a canvas at one working size; EXIF; camera errors  |
-| `src/watercolorSprites.js` | paints each piece once and rasterizes it                                |
-| `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them         |
-| `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together |
-| `src/liveFacets.js`        | the live loop: grab, trace, draw, and only then grab again              |
-| `src/LiveView.jsx`         | the live screen — the camera, the picture beside it, and two buttons    |
-| `src/hooks/useShowMode.js` | reads `?show=true`, and keeps it on every in-app link                   |
-| `src/ScanToSave.jsx`       | the QR a phone takes the picture away with, in show mode                |
-| `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                 |
-| `src/lib/record.js`        | what a portrait becomes when it is written down                         |
-| `src/lib/thumbnail.js`     | the card's picture, painted once at save time instead of on every visit |
-| `src/lib/facetsApi.js`     | the gallery, keyset-paged, never selecting `outlines` in a list         |
-| `supabase/*.sql`           | the two tables and the bucket, their policies and their size limits     |
+|                            |                                                                            |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `src/App.jsx`              | one `phase` string; warm-up, capture, progress, the two save buttons       |
+| `src/capture.js`           | camera and file into a canvas at one working size; EXIF; camera errors     |
+| `src/watercolorSprites.js` | paints each piece once and rasterizes it                                   |
+| `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them            |
+| `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together    |
+| `src/liveFacets.js`        | the live loop: grab, trace, draw, and only then grab again                 |
+| `src/LiveView.jsx`         | the live screen — the camera, the picture beside it, and two buttons       |
+| `src/hooks/useShowMode.js` | reads `?show=true`, and keeps it on every in-app link                      |
+| `src/ScanToSave.jsx`       | the QR a phone takes the picture away with, in show mode                   |
+| `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                    |
+| `src/lib/record.js`        | what a portrait becomes when it is written down                            |
+| `src/lib/thumbnail.js`     | the card's picture, painted once at save time instead of on every visit    |
+| `src/lib/facetsApi.js`     | the gallery: one request a section, never selecting `outlines` or `pieces` |
+| `supabase/*.sql`           | the two tables and the bucket, their policies and their size limits        |
 
 The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
 the washes here and the washes there cannot drift apart.
@@ -105,15 +105,44 @@ Three things about it are load-bearing:
 - **`pad: 0`.** `watercolor()` pads by 24 for the download, where a wash past the frame would be
   cut. A padded thumbnail sits smaller inside its square than the card it replaces.
 
+## No paging, and pictures that arrive with the viewport
+
+The community grid used to page on scroll: a sentinel at the foot of it, an
+`IntersectionObserver`, a keyset cursor on `(created_at, id)`, and a spinner for the next
+screenful. All of that existed for one reason — every card carried its own `pieces`, so a long
+gallery could not arrive at once.
+
+With the picture stored, `pieces` is only needed for a card that has no thumbnail. Dropping it
+from the list query took the same 94 rows from **184 KB to 32 KB**: less than one page used to
+cost. So each section is one request now, and what replaces "load as you scroll" is the part
+that was always the browser's own job:
+
+- `loading="lazy"` on the image, so a picture is fetched as it comes within reach of the
+  viewport. Measured on a phone viewport: **0 thumbnails on open** — the first screen is all
+  examples — then 10, 20, 30 as you scroll, and only the 36 you actually passed if you jump.
+- `content-visibility: auto` on the card, so one that nobody has scrolled to is not laid out.
+- `aspect-ratio: 1` on the card, so a skipped one still reserves the right height.
+
+The rare row with no thumbnail gets its geometry from a second, tiny query rather than a fatter
+first one — so the SVG fallback survives without every visitor paying for it. Today no row needs
+it and that query never fires.
+
 `npm run thumbs` paints what is missing (add `--write`); `npm run thumbs:gc` deletes images no
 row points at. Orphans exist on purpose: removing a portrait deletes the row and leaves the
 image, because a storage delete policy loose enough to let you remove your own card would let
 anybody remove anybody's.
 
 Honest about what this did not fix: the scroll stutter on a long gallery is the cost of laying
-out ninety cards, not of the filters. Measured at 6× CPU throttle, worst frame went 37.9 ms
-as-is, 39.1 ms with the filters gone, and **17.7 ms with `content-visibility: auto`** on
-`.card`. That one line is the fix for scrolling, and it is not in here.
+out ninety cards, not of the filters. Measured at 6× CPU throttle, worst frame was 37.9 ms
+as-is and 39.1 ms with the filters removed — removing them changes nothing a thumb can feel.
+
+`content-visibility: auto` on `.card` has been there since the gallery had two sections, so the
+browser was already skipping the cards nobody had scrolled to. What it could not do was give a
+skipped card the right HEIGHT: a skipped card's size comes from `contain-intrinsic-size`, which
+was a flat 260px guess against a card as wide as the column, so the page grew as you scrolled —
+26,063px to 30,767px over one pass of a 93-card gallery, dragging the scrollbar and your place
+in it the whole way. `aspect-ratio: 1` on the card answers for every card, skipped or drawn, and
+the guess is gone with it. Measured after: 34,393px at every scroll position.
 
 ## Show mode
 

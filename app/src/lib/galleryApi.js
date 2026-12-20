@@ -3,20 +3,33 @@ import {renderThumb, uploadThumb} from "./thumbnail.js";
 import {recordColumns} from "./record.js";
 import {getSupabase} from "./supabase.js";
 
-// The columns a grid needs, and deliberately not `outlines`.
+// The columns a grid needs: not `outlines`, and — since thumbnails — not `pieces` either.
 //
 // bio-glyph's archive fetched every row with no paging and rendered all 428 cards at once, which
 // it got away with because a portrait there was one small path. Here the replay input is 90KB a
-// portrait, so asking for it by habit would pull tens of megabytes to draw a grid. Naming
-// the columns is what keeps that honest; `select("*")` would undo the whole storage design.
-const CARD = "id, width, height, pieces, palette_domain, browser_id, created_at, show_tag, thumb_url";
+// portrait, so asking for it by habit would pull tens of megabytes to draw a grid. Naming the
+// columns is what keeps that honest; `select("*")` would undo the whole storage design.
+//
+// Dropping `pieces` is most of why the whole gallery now arrives in one request. Measured over
+// 94 rows: 184 KB with it, 32 KB without. It was 83% of the payload, and once a card is an
+// `<img>` the grid never looks at it — `getFacet` does not need it either, since a portrait's
+// own page replays `outlines` through `facePieces` and derives the geometry again.
+const CARD = "id, width, height, palette_domain, browser_id, created_at, show_tag, thumb_url";
+
+// How many rows one section will ever ask for. There is no paging any more, so this is the
+// only thing standing between a gallery that grew for years and a phone asked to hold it:
+// about 350 bytes a row, so a thousand is a third of a megabyte. Not a page size — a ceiling
+// nobody is expected to reach, and a reason to add paging back deliberately if anybody does.
+const CEILING = 1000;
 
 function toCard(row) {
   return {
     id: row.id,
     width: row.width,
     height: row.height,
-    pieces: row.pieces,
+    // Absent from a list query and fetched separately for the few rows that need it, which is
+    // why this is not `row.pieces` outright — `getFacet` passes a row that has none either.
+    pieces: row.pieces ?? null,
     paletteDomain: row.palette_domain,
     mine: row.browser_id === getBrowserId(),
     createdAt: row.created_at,
@@ -28,41 +41,67 @@ function toCard(row) {
 }
 
 /**
- * A page of the gallery, newest first.
+ * Everything in one section of the gallery, newest first.
  *
- * Keyset paging on `(created_at, id)` rather than offsets: an offset page shifts under you every
- * time somebody adds a portrait, which on a page that invites people to add portraits means
- * duplicates and gaps while you scroll. `id` breaks ties, since two people can save in the same
- * millisecond and a cursor that is not unique can skip a row.
+ * One request, no paging. Paging existed because every card carried its `pieces` — 90 KB of
+ * geometry a portrait, measured at 184 KB across 94 rows — so a long gallery had to arrive a
+ * screen at a time. A card is now an `<img>`, the geometry stays on the server, and the same
+ * 94 rows are 32 KB: less than one page used to cost. What is left of "load as you scroll" is
+ * the part that was always the browser's job, `loading="lazy"` on the image itself, so a
+ * visitor fetches the pictures they actually look at and nothing else.
+ *
+ * Ordered newest first on `(created_at, id)`, with `id` breaking ties — two people can save in
+ * the same millisecond, and a grid that reorders between visits looks broken.
  */
-export async function listFacets({before = null, limit = 24, tag = null, untagged = false} = {}) {
+export async function listFacets({tag = null, untagged = false} = {}) {
   const supabase = getSupabase();
-  if (!supabase) return {cards: [], cursor: null, done: true};
+  if (!supabase) return [];
 
   let query = supabase
     .from("facets")
     .select(CARD)
     .order("created_at", {ascending: false})
     .order("id", {ascending: false})
-    .limit(limit);
+    .limit(CEILING);
   // One of the two, never both: a section is either a show's portraits or everything that
   // belongs to no show. The gallery shows both sections on every visit, so without the second
   // filter a portrait made at the show would appear twice on the same page.
   if (tag) query = query.eq("show_tag", tag);
   if (untagged) query = query.is("show_tag", null);
-  if (before) {
-    query = query.or(`created_at.lt.${before.createdAt},and(created_at.eq.${before.createdAt},id.lt.${before.id})`);
-  }
+
   const {data, error} = await query;
   if (error) throw error;
+  return withFallbackGeometry(supabase, data.map(toCard));
+}
 
-  const cards = data.map(toCard);
-  const last = data[data.length - 1];
-  return {
-    cards,
-    cursor: last ? {createdAt: last.created_at, id: last.id} : null,
-    done: data.length < limit,
-  };
+/**
+ * The geometry for the few cards that have no stored picture, and only for those.
+ *
+ * A second request rather than a fatter first one: `pieces` is 83% of a row and every portrait
+ * saved from now on arrives with a thumbnail, so asking for the geometry of all of them to
+ * cover the handful that need it is paying the old price to keep an escape hatch. Today that
+ * handful is empty and this does not fire at all.
+ */
+async function withFallbackGeometry(supabase, cards) {
+  const missing = cards.filter((card) => !card.thumbUrl);
+  if (!missing.length) return cards;
+
+  const {data, error} = await supabase
+    .from("facets")
+    .select("id, pieces")
+    .in(
+      "id",
+      missing.map((card) => card.id),
+    );
+  // Not fatal. A card with neither a thumbnail nor geometry draws as an empty frame, which is
+  // a worse gallery and still a gallery; throwing here would take the whole section down.
+  if (error) {
+    console.warn("Could not fetch geometry for the cards with no thumbnail:", error);
+    return cards;
+  }
+
+  const byId = new Map(data.map((row) => [row.id, row.pieces]));
+  return cards.map((card) => (card.thumbUrl ? card : {...card, pieces: byId.get(card.id) ?? null}));
 }
 
 /** One portrait, including the outlines — the only query that asks for them. */
@@ -155,26 +194,10 @@ export async function deleteFacet(id) {
 /**
  * The portraits made at one show, newest first.
  *
- * Paged internally rather than on scroll, unlike the community grid: a show is a finite evening
- * and the section is a record of it, so it arrives in one piece. Bounded all the same — every
- * card carries its `pieces`, so an unlimited section would have the kiosk and every visitor's
- * phone pull the whole evening's geometry before the gallery paints.
- *
- * The loop exits on an empty page rather than on `done`, which is `data.length < limit` and so
- * reads a server-side row cap below `pageSize` as the end of the list: the section would come
- * out silently short, and short in a way that looks like missing portraits rather than a bug.
+ * Nothing of its own left: it was a paging loop back when a card carried its geometry and an
+ * unlimited section would have had the kiosk and every visitor's phone pull the whole evening
+ * before the gallery painted. One filter on one request now, same as the community half.
  */
-export async function listShowFacets(tag, {pageSize = 100, limit = 300} = {}) {
-  const cards = [];
-  let before = null;
-  while (cards.length < limit) {
-    const page = await listFacets({before, limit: Math.min(pageSize, limit - cards.length), tag});
-    if (!page.cards.length || !page.cursor) {
-      cards.push(...page.cards);
-      break;
-    }
-    cards.push(...page.cards);
-    before = page.cursor;
-  }
-  return cards;
+export async function listShowFacets(tag) {
+  return listFacets({tag});
 }
