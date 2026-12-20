@@ -23,6 +23,10 @@ const anon = process.env.VITE_SUPABASE_ANON_KEY;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const write = process.argv.includes("--write");
 const BUCKET = "thumbs";
+// One page for both halves: PostgREST's default `max-rows` and the storage list limit.
+const PAGE = 100;
+// How long a thumbnail is left alone before it can be called an orphan. See the cutoff below.
+const GRACE = 60 * 60 * 1000;
 
 if (!url || !anon) {
   console.error("missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in app/.env.local");
@@ -39,26 +43,54 @@ function headers(key, extra) {
 
 // Every URL the table points at. Rows whose `thumb_url` is null point at nothing and are no
 // reason to keep a file.
-const rows = await fetch(`${url}/rest/v1/facets?select=thumb_url&thumb_url=not.is.null`, {headers: headers(anon)});
-if (!rows.ok) throw new Error(`${rows.status} ${await rows.text()}`);
-const claimed = new Set((await rows.json()).map((r) => r.thumb_url.split("/").pop()));
+//
+// PAGED, and that is the whole safety of this script. PostgREST caps a response at its
+// `max-rows` — 1,000 by default — and says so only in the Content-Range header. One unpaged
+// request would therefore hand back a short list of claimed names on a gallery past that
+// size, and every row beyond the cap would look like an orphan: `--write` would delete live
+// thumbnails, and nothing could put them back, because there is no update policy to rewrite
+// the rows and `thumbs.js` only fills nulls.
+const claimed = new Set();
+for (let from = 0; ; from += PAGE) {
+  const rows = await fetch(`${url}/rest/v1/facets?select=thumb_url&thumb_url=not.is.null&order=created_at.asc,id.asc`, {
+    headers: headers(anon, {Range: `${from}-${from + PAGE - 1}`, "Range-Unit": "items"}),
+  });
+  if (!rows.ok) throw new Error(`${rows.status} ${await rows.text()}`);
+  const batch = await rows.json();
+  for (const row of batch) claimed.add(row.thumb_url.split("/").pop());
+  if (batch.length < PAGE) break;
+}
 
 // Paged, because a bucket is not a small thing after a few shows.
-const names = [];
-for (let offset = 0; ; offset += 100) {
+const objects = [];
+for (let offset = 0; ; offset += PAGE) {
   const page = await fetch(`${url}/storage/v1/object/list/${BUCKET}`, {
     method: "POST",
     headers: headers(service, {"Content-Type": "application/json"}),
-    body: JSON.stringify({prefix: "", limit: 100, offset}),
+    body: JSON.stringify({prefix: "", limit: PAGE, offset}),
   });
   if (!page.ok) throw new Error(`${page.status} ${await page.text()}`);
   const batch = await page.json();
-  names.push(...batch.map((o) => o.name));
-  if (batch.length < 100) break;
+  objects.push(...batch.map((o) => ({name: o.name, created: Date.parse(o.created_at)})));
+  if (batch.length < PAGE) break;
 }
 
-const orphans = names.filter((name) => !claimed.has(name));
-console.log(`${names.length} in the bucket, ${claimed.size} claimed by a row, ${orphans.length} orphaned.`);
+// Old enough to judge. The app uploads the picture BEFORE inserting the row — it has to, there
+// being no update policy — so between those two requests a thumbnail exists that no row claims
+// yet. Sweeping in that window deletes the picture of a portrait that is about to be saved,
+// and the row then points at nothing for ever: there is no second write to repair it with, and
+// `thumbs.js` only paints rows whose `thumb_url` is null, not rows whose URL is dead.
+//
+// A file whose timestamp will not parse comes out NaN, and `NaN < cutoff` is false, so it
+// counts as too recent and is left alone. That is the direction to fail in.
+const cutoff = Date.now() - GRACE;
+const young = objects.filter((o) => !claimed.has(o.name) && !(o.created < cutoff)).length;
+const orphans = objects.filter((o) => !claimed.has(o.name) && o.created < cutoff).map((o) => o.name);
+console.log(
+  `${objects.length} in the bucket, ${claimed.size} claimed by a row, ${orphans.length} orphaned` +
+    (young ? `, ${young} too recent to judge (uploaded in the last hour)` : "") +
+    ".",
+);
 
 if (!orphans.length) process.exit(0);
 for (const name of orphans) console.log(`  ${name}`);

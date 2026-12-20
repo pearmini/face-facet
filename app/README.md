@@ -62,22 +62,22 @@ Two things that look like details and are not:
 
 ## Files
 
-|                            |                                                                            |
-| -------------------------- | -------------------------------------------------------------------------- |
-| `src/App.jsx`              | one `phase` string; warm-up, capture, progress, the two save buttons       |
-| `src/capture.js`           | camera and file into a canvas at one working size; EXIF; camera errors     |
-| `src/watercolorSprites.js` | paints each piece once and rasterizes it                                   |
-| `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them            |
-| `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together    |
-| `src/liveFacets.js`        | the live loop: grab, trace, draw, and only then grab again                 |
-| `src/LiveView.jsx`         | the live screen — the camera, the picture beside it, and two buttons       |
-| `src/hooks/useShowMode.js` | reads `?show=true`, and keeps it on every in-app link                      |
-| `src/ScanToSave.jsx`       | the QR a phone takes the picture away with, in show mode                   |
-| `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                    |
-| `src/lib/record.js`        | what a portrait becomes when it is written down                            |
-| `src/lib/thumbnail.js`     | the card's picture, painted once at save time instead of on every visit    |
-| `src/lib/facetsApi.js`     | the gallery: one request a section, never selecting `outlines` or `pieces` |
-| `supabase/*.sql`           | the two tables and the bucket, their policies and their size limits        |
+|                            |                                                                          |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `src/App.jsx`              | one `phase` string; warm-up, capture, progress, the two save buttons     |
+| `src/capture.js`           | camera and file into a canvas at one working size; EXIF; camera errors   |
+| `src/watercolorSprites.js` | paints each piece once and rasterizes it                                 |
+| `src/revealAnimation.js`   | `planReveal` / `drawReveal`, and `startFacetReveal` around them          |
+| `src/Reveal.jsx`           | owns the sprites and the canvas together, so both are released together  |
+| `src/liveFacets.js`        | the live loop: grab, trace, draw, and only then grab again               |
+| `src/LiveView.jsx`         | the live screen — the camera, the picture beside it, and two buttons     |
+| `src/hooks/useShowMode.js` | reads `?show=true`, and keeps it on every in-app link                    |
+| `src/ScanToSave.jsx`       | the QR a phone takes the picture away with, in show mode                 |
+| `src/lib/imageUpload.js`   | the only thing in the app that sends a picture anywhere                  |
+| `src/lib/record.js`        | what a portrait becomes when it is written down                          |
+| `src/lib/thumbnail.js`     | the card's picture, painted once at save time instead of on every visit  |
+| `src/lib/galleryApi.js`    | the gallery: one request a section, never selecting `outlines`           |
+| `supabase/*.sql`           | the two tables and the two buckets, their policies and their size limits |
 
 The look itself lives in `../shared/watercolor.js`, which the library's dev page imports too, so
 the washes here and the washes there cannot drift apart.

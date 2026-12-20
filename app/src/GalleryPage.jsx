@@ -83,18 +83,24 @@ export default function GalleryPage() {
     if (!isGalleryConfigured()) return undefined;
     let cancelled = false;
     (async () => {
-      try {
+      // `allSettled`, not `all`. These were two effects with two fates before they were
+      // folded together, and `all` rejects on the first failure — so a show section that
+      // fell over took the community grid down with it, and the page went from "one section
+      // is missing" to "the gallery is empty". They are two requests; they fail apart.
+      const [community, ofTheShow] = await Promise.allSettled([
         // Everything that belongs to no show. The show's portraits have a section of their
         // own on this same page, and without this they would be in both of them.
-        const [community, ofTheShow] = await Promise.all([listFacets({untagged: true}), listShowFacets(SHOW_TAG)]);
-        if (cancelled) return;
-        setCards(community);
-        setShowCards(ofTheShow);
-      } catch (e) {
-        if (!cancelled) setError(e.message);
-      } finally {
-        if (!cancelled) setSettled(true);
-      }
+        listFacets({untagged: true}),
+        listShowFacets(SHOW_TAG),
+      ]);
+      if (cancelled) return;
+      if (community.status === "fulfilled") setCards(community.value);
+      if (ofTheShow.status === "fulfilled") setShowCards(ofTheShow.value);
+      // One notice either way: two lines saying the same thing about one outage reads as two
+      // outages. The section that did land still draws.
+      const fell = [community, ofTheShow].find((r) => r.status === "rejected");
+      if (fell) setError(fell.reason.message);
+      setSettled(true);
     })();
     return () => {
       cancelled = true;

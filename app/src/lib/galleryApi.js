@@ -22,6 +22,10 @@ const CARD = "id, width, height, palette_domain, browser_id, created_at, show_ta
 // nobody is expected to reach, and a reason to add paging back deliberately if anybody does.
 const CEILING = 1000;
 
+// How many ids one fallback request may carry. See `withFallbackGeometry`: they travel in the
+// URL, so this is a length limit wearing a different hat.
+const GEOMETRY_BATCH = 100;
+
 function toCard(row) {
   return {
     id: row.id,
@@ -83,24 +87,28 @@ export async function listFacets({tag = null, untagged = false} = {}) {
  * handful is empty and this does not fire at all.
  */
 async function withFallbackGeometry(supabase, cards) {
-  const missing = cards.filter((card) => !card.thumbUrl);
+  const missing = cards.filter((card) => !card.thumbUrl).map((card) => card.id);
   if (!missing.length) return cards;
 
-  const {data, error} = await supabase
-    .from("facets")
-    .select("id, pieces")
-    .in(
-      "id",
-      missing.map((card) => card.id),
-    );
-  // Not fatal. A card with neither a thumbnail nor geometry draws as an empty frame, which is
-  // a worse gallery and still a gallery; throwing here would take the whole section down.
-  if (error) {
-    console.warn("Could not fetch geometry for the cards with no thumbnail:", error);
-    return cards;
+  const byId = new Map();
+  // In batches, because `.in()` goes into the QUERY STRING: a uuid is 38 characters there, so
+  // a thousand of them is a 38 KB URL and a 414 from anything in front of the database. A
+  // thousand is not hypothetical either — it is exactly the state of a gallery whose rows all
+  // predate thumbnails, which is every gallery the moment this ships and until `npm run
+  // thumbs` has run.
+  for (let i = 0; i < missing.length; i += GEOMETRY_BATCH) {
+    const batch = missing.slice(i, i + GEOMETRY_BATCH);
+    const {data, error} = await supabase.from("facets").select("id, pieces").in("id", batch);
+    // Not fatal, and not silent either. A card with neither a thumbnail nor geometry draws as
+    // an empty frame, which is a worse gallery and still a gallery; throwing here would take
+    // the whole section down over the cards that are the exception.
+    if (error) {
+      console.warn("Could not fetch geometry for the cards with no thumbnail:", error);
+      break;
+    }
+    for (const row of data) byId.set(row.id, row.pieces);
   }
 
-  const byId = new Map(data.map((row) => [row.id, row.pieces]));
   return cards.map((card) => (card.thumbUrl ? card : {...card, pieces: byId.get(card.id) ?? null}));
 }
 

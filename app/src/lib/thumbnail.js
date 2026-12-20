@@ -64,6 +64,11 @@ export async function renderThumb(card, size = SIZE) {
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, TYPE, QUALITY));
   if (!blob) throw new Error("the thumbnail came back empty");
+  // `toBlob` does not fail on a format it cannot encode — it quietly hands back a PNG. An
+  // older Safari would then have produced PNG bytes uploaded under a WebP content type, and
+  // the `thumbs` bucket takes WebP only, so the lie would have been stored rather than
+  // refused. Said plainly instead: no thumbnail here, and the card paints from `pieces`.
+  if (blob.type !== TYPE) throw new Error(`this browser encoded ${blob.type}, not ${TYPE}`);
   return blob;
 }
 
@@ -81,7 +86,9 @@ export async function uploadThumb(blob) {
   // — there is deliberately no update policy on `facets`, so the URL has to be in hand before
   // the insert rather than written back after it.
   const path = `${crypto.randomUUID()}.webp`;
-  const {error} = await supabase.storage.from(BUCKET).upload(path, blob, {contentType: TYPE});
+  // The blob's own type, not the constant: they agree because `renderThumb` checks that they
+  // do, and taking it from the blob means a mismatch can never be uploaded under a label.
+  const {error} = await supabase.storage.from(BUCKET).upload(path, blob, {contentType: blob.type});
   if (error) throw error;
 
   // Public bucket, so this is string assembly rather than a request.
